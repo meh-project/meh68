@@ -1,0 +1,4 @@
+fn main()
+{
+	println("asm68: assembler not yet implemented")
+}

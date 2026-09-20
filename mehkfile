@@ -3,8 +3,11 @@
 fn targets()
 {
 	p = mehk.Project("local/meh68")
-	b = p.Binary("meh68")
-	b.Source("main.meh")
+	a = p.Binary("asm68")
+	a.Source("cmd/asm68")
+	d = p.Binary("dis68")
+	d.Source("cmd/dis68")
 	p.Document("README.md")
+	p.Asset("examples")
 	mehk.AddProject(p)
 }
