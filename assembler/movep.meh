@@ -1,0 +1,65 @@
+@mod assembler
+@inc m68k
+@dot m68k
+
+extend class Assembler
+{
+	fn assembleMovep(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error("MOVEP requires 2 operands")
+		}
+
+		src = operands[0]
+		dst = operands[1]
+		opword:int64 = int64(OPMOVEP)
+		dataReg:int64 = 0
+		addrReg:int64 = 0
+		disp:int64 = 0
+
+		if src.mode == ModeData and dst.mode == ModeAddrDisp
+		{
+			opword |= 0x0180
+			dataReg = int64(src.reg)
+			addrReg = int64(dst.reg)
+			if len(dst.extensionWords) == 0
+			{
+				ret new([]uint16), error("missing displacement for MOVEP destination")
+			}
+			disp = int64(dst.extensionWords[0])
+		}
+		else if src.mode == ModeAddrDisp and dst.mode == ModeData
+		{
+			opword |= 0x0100
+			dataReg = int64(dst.reg)
+			addrReg = int64(src.reg)
+			if len(src.extensionWords) == 0
+			{
+				ret new([]uint16), error("missing displacement for MOVEP source")
+			}
+			disp = int64(src.extensionWords[0])
+		}
+		else
+		{
+			ret new([]uint16), error("invalid operand combination for MOVEP — must be Dx,d(An) or d(An),Dx")
+		}
+
+		if mn.size == Size.Word
+		{
+		}
+		else if mn.size == Size.Long
+		{
+			opword |= 0x0040
+		}
+		else
+		{
+			ret new([]uint16), error("MOVEP only supports .W or .L sizes")
+		}
+
+		opword |= dataReg << 9
+		opword |= addrReg
+
+		ret [uint16(opword & 0xFFFF), uint16(disp & 0xFFFF)], nil
+	}
+}

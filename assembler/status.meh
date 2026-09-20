@@ -1,0 +1,203 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+fn assembleMoveToUsp(src:Operand) []uint16, error
+{
+	if src.mode != ModeAddr
+	{
+		ret new([]uint16), error("source for MOVE to USP must be an address register (An)")
+	}
+	opword:int64 = int64(OPMOVEToUSP)
+	opword |= int64(src.reg)
+	ret [uint16(opword & 0xFFFF)], nil
+}
+
+fn assembleMoveFromUsp(dst:Operand) []uint16, error
+{
+	if dst.mode != ModeAddr
+	{
+		ret new([]uint16), error("destination for MOVE from USP must be an address register (An)")
+	}
+	opword:int64 = int64(OPMOVEFromUSP)
+	opword |= int64(dst.reg)
+	ret [uint16(opword & 0xFFFF)], nil
+}
+
+fn assembleLogicImmediateToSr(baseOpcode:int64, src:Operand, opname:string) []uint16, error
+{
+	if !operandIsImmediate(src)
+	{
+		ret new([]uint16), error(opname + " requires an immediate source operand")
+	}
+	if len(src.extensionWords) == 0
+	{
+		ret new([]uint16), error(opname + " missing immediate data")
+	}
+
+	words = [uint16(baseOpcode & 0xFFFF)]
+	for e = src.extensionWords
+	{
+		words.append(e)
+	}
+	ret words, nil
+}
+
+extend class Assembler
+{
+	fn assembleStatus(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) == 0
+		{
+			ret new([]uint16), error(strings.ToUpper(mn.value) + " requires at least one operand")
+		}
+
+		op1 = operands[0]
+		op2:Operand = new Operand
+		if len(operands) > 1
+		{
+			op2 = operands[1]
+		}
+
+		v = strings.ToLower(mn.value)
+		if v == "move"
+		{
+			if strings.EqualFold(op2.raw, "sr")
+			{
+				rw, re = self.assembleMoveToSr(op1)
+				ret rw, re
+			}
+			if strings.EqualFold(op2.raw, "ccr")
+			{
+				rw, re = self.assembleMoveToCcr(op1)
+				ret rw, re
+			}
+			if strings.EqualFold(op1.raw, "sr")
+			{
+				rw, re = self.assembleMoveFromSr(op2)
+				ret rw, re
+			}
+			if strings.EqualFold(op1.raw, "ccr")
+			{
+				rw, re = self.assembleMoveFromCcr(op2)
+				ret rw, re
+			}
+			if strings.EqualFold(op2.raw, "usp")
+			{
+				rw, re = assembleMoveToUsp(op1)
+				ret rw, re
+			}
+			if strings.EqualFold(op1.raw, "usp")
+			{
+				rw, re = assembleMoveFromUsp(op2)
+				ret rw, re
+			}
+			ret new([]uint16), error("invalid MOVE combination for status registers")
+		}
+
+		if v == "andi"
+		{
+			if strings.EqualFold(op2.raw, "sr")
+			{
+				rw, re = assembleLogicImmediateToSr(int64(OPANDItoSR), op1, "ANDI")
+				ret rw, re
+			}
+			rw, re = assembleLogicImmediateToSr(int64(OPANDItoCCR), op1, "ANDI")
+			ret rw, re
+		}
+
+		if v == "ori"
+		{
+			if strings.EqualFold(op2.raw, "sr")
+			{
+				rw, re = assembleLogicImmediateToSr(int64(OPORItoSR), op1, "ORI")
+				ret rw, re
+			}
+			rw, re = assembleLogicImmediateToSr(int64(OPORItoCCR), op1, "ORI")
+			ret rw, re
+		}
+
+		if v == "eori"
+		{
+			if strings.EqualFold(op2.raw, "sr")
+			{
+				rw, re = assembleLogicImmediateToSr(int64(OPEORItoSR), op1, "EORI")
+				ret rw, re
+			}
+			rw, re = assembleLogicImmediateToSr(int64(OPEORItoCCR), op1, "EORI")
+			ret rw, re
+		}
+
+		ret new([]uint16), error("unknown status register instruction: " + mn.value)
+	}
+
+	fn assembleMoveToSr(src:Operand) []uint16, error
+	{
+		eaBits, eaExt, err = self.encodeEA(src, Size.Word)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword:int64 = int64(OPMOVEToSR)
+		opword |= int64(eaBits)
+		words = [uint16(opword & 0xFFFF)]
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleMoveToCcr(src:Operand) []uint16, error
+	{
+		eaBits, eaExt, err = self.encodeEA(src, Size.Word)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword:int64 = int64(OPMOVEToCCR)
+		opword |= int64(eaBits)
+		words = [uint16(opword & 0xFFFF)]
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleMoveFromSr(dst:Operand) []uint16, error
+	{
+		eaBits, eaExt, err = self.encodeEA(dst, Size.Word)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword:int64 = int64(OPMOVEFromSR)
+		opword |= int64(eaBits)
+		words = [uint16(opword & 0xFFFF)]
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleMoveFromCcr(dst:Operand) []uint16, error
+	{
+		eaBits, eaExt, err = self.encodeEA(dst, Size.Word)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword:int64 = int64(OPMOVEFromCCR)
+		opword |= int64(eaBits)
+		words = [uint16(opword & 0xFFFF)]
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+}

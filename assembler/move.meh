@@ -1,0 +1,175 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+fn pcLabelFromRaw(raw:string) string
+{
+	oi = strings.IndexByte(raw, byte('('))
+	if oi <= 0
+	{
+		ret ""
+	}
+	if strings.ToLower(strings.Substring(raw, (oi), len(raw) - (oi))) != "(pc)"
+	{
+		ret ""
+	}
+	x = strings.Substring(raw, (0), (oi) - (0))
+	if !isBareLabel(x)
+	{
+		ret ""
+	}
+	ret x
+}
+
+extend class Assembler
+{
+	fn canBeMoveq(mn:Mnemonic, src:Operand, dst:Operand) bool
+	{
+		name = strings.ToLower(mn.value)
+		if name == "moveq"
+		{
+		}
+		else if name == "move"
+		{
+			if mn.size != Size.Long and mn.size != Size.Invalid
+			{
+				ret false
+			}
+		}
+		else
+		{
+			ret false
+		}
+
+		if dst.mode == ModeData and operandIsImmediate(src)
+		{
+			val, err = self.parseConstant(src.raw)
+			if err != nil
+			{
+				ret false
+			}
+			ret val >= -128 and val <= 127
+		}
+		ret false
+	}
+
+	fn assembleMove(mn:Mnemonic, operands:[]Operand, pc:int64) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error(strings.ToUpper(mn.value) + " requires 2 operands")
+		}
+		src = operands[0]
+		dst = operands[1]
+
+		if self.canBeMoveq(mn, src, dst)
+		{
+			val, verr = self.parseConstant(src.raw)
+			if verr != nil
+			{
+				ret new([]uint16), verr
+			}
+			if mn.size == Size.Word or mn.size == Size.Byte
+			{
+				ret new([]uint16), error("MOVEQ only supports .L size")
+			}
+			opword:int64 = int64(OPMOVEQ)
+			opword |= int64(dst.reg) << 9
+			opword |= val & 0x00FF
+			ret [uint16(opword & 0xFFFF)], nil
+		}
+
+		if dst.mode == ModeAddr
+		{
+			opword:int64 = 0
+			if mn.size == Size.Word
+			{
+				opword = 0x3040
+			}
+			else if mn.size == Size.Long
+			{
+				opword = 0x2040
+			}
+			else
+			{
+				ret new([]uint16), error("MOVEA only supports .W or .L sizes")
+			}
+
+			srcBits, srcExt, err = self.encodeEA(src, mn.size)
+			if err != nil
+			{
+				ret new([]uint16), err
+			}
+
+			opword |= int64(dst.reg) << 9
+			opword |= int64(srcBits)
+			words = [uint16(opword & 0xFFFF)]
+			for e = srcExt
+			{
+				words.append(e)
+			}
+			ret words, nil
+		}
+
+		opword:int64 = int64(OPMOVE)
+		if mn.size == Size.Byte
+		{
+			opword |= 0x1000
+		}
+		else if mn.size == Size.Word
+		{
+			opword |= 0x3000
+		}
+		else if mn.size == Size.Long
+		{
+			opword |= 0x2000
+		}
+		else
+		{
+			ret new([]uint16), error("unsupported MOVE size")
+		}
+
+		srcBits, srcExt, err = self.encodeEA(src, mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		_, dstExt, err = self.encodeEA(dst, mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		opword |= (int64(dst.reg) << 9) | (int64(dst.mode) << 6) | int64(srcBits)
+
+		if src.mode == ModeOther and src.reg == ModePCRelative
+		{
+			lbl = pcLabelFromRaw(src.raw)
+			if lbl != ""
+			{
+				target, ok = self.labels[strings.ToLower(lbl)]
+				if ok
+				{
+					offset = target - pc - 2
+					if len(srcExt) > 0
+					{
+						srcExt[0] = uint16(offset & 0xFFFF)
+					}
+				}
+			}
+		}
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = srcExt
+		{
+			words.append(e)
+		}
+		for e = dstExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+}

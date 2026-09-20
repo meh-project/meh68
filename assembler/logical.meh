@@ -1,0 +1,246 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+extend class Assembler
+{
+	fn assembleLogical(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		v = strings.ToLower(mn.value)
+		if v == "and" or v == "andi"
+		{
+			rw, re = self.assembleAnd(mn, operands)
+			ret rw, re
+		}
+		if v == "or" or v == "ori"
+		{
+			rw, re = self.assembleOr(mn, operands)
+			ret rw, re
+		}
+		if v == "eor" or v == "eori"
+		{
+			rw, re = self.assembleEor(mn, operands)
+			ret rw, re
+		}
+		if v == "not"
+		{
+			rw, re = self.assembleNot(mn, operands)
+			ret rw, re
+		}
+		ret new([]uint16), error("unknown logical instruction: " + mn.value)
+	}
+
+	fn assembleLogicalImmediate(baseOpcode:int64, mn:Mnemonic, src:Operand, dst:Operand) []uint16, error
+	{
+		opword, err = applyCommonSize(baseOpcode, mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		eaBits, eaExt, err2 = self.encodeEA(dst, mn.size)
+		if err2 != nil
+		{
+			ret new([]uint16), err2
+		}
+		opword |= int64(eaBits)
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = src.extensionWords
+		{
+			words.append(e)
+		}
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleAnd(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error("AND requires 2 operands")
+		}
+		src = operands[0]
+		dst = operands[1]
+
+		if operandIsImmediate(src)
+		{
+			rw, re = self.assembleLogicalImmediate(int64(OPANDI), mn, src, dst)
+			ret rw, re
+		}
+
+		opword, err = applyCommonSize(int64(OPAND), mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		eaBits:uint16 = 0
+		eaExt:[]uint16 = new([]uint16)
+		if dst.mode == ModeData
+		{
+			opword |= int64(dst.reg) << 9
+			eaBits, eaExt, err = self.encodeEA(src, mn.size)
+		}
+		else
+		{
+			opword |= 0x0100
+			opword |= int64(src.reg) << 9
+			eaBits, eaExt, err = self.encodeEA(dst, mn.size)
+		}
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword |= int64(eaBits)
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleOr(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error("OR requires 2 operands")
+		}
+		src = operands[0]
+		dst = operands[1]
+
+		if operandIsImmediate(src)
+		{
+			rw, re = self.assembleLogicalImmediate(int64(OPORI), mn, src, dst)
+			ret rw, re
+		}
+
+		opword, err = applyCommonSize(int64(OPOR), mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		eaBits:uint16 = 0
+		eaExt:[]uint16 = new([]uint16)
+		if dst.mode == ModeData
+		{
+			opword |= int64(dst.reg) << 9
+			eaBits, eaExt, err = self.encodeEA(src, mn.size)
+		}
+		else
+		{
+			opword |= 0x0100
+			opword |= int64(src.reg) << 9
+			eaBits, eaExt, err = self.encodeEA(dst, mn.size)
+		}
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword |= int64(eaBits)
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleEor(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error("EOR requires 2 operands")
+		}
+		src = operands[0]
+		dst = operands[1]
+
+		if operandIsImmediate(src)
+		{
+			rw, re = self.assembleLogicalImmediate(int64(OPEORI), mn, src, dst)
+			ret rw, re
+		}
+
+		if src.mode != ModeData
+		{
+			ret new([]uint16), error("source of EOR must be a data register")
+		}
+
+		opword:int64 = int64(OPEOR)
+		sz = mn.size
+		if sz == Size.Invalid
+		{
+			sz = Size.Word
+		}
+		if sz == Size.Byte
+		{
+			opword |= 0x0000
+		}
+		else if sz == Size.Word
+		{
+			opword |= 0x0040
+		}
+		else if sz == Size.Long
+		{
+			opword |= 0x0080
+		}
+		else
+		{
+			ret new([]uint16), error("unsupported size for EOR")
+		}
+
+		opword |= int64(src.reg) << 9
+
+		eaBits, eaExt, err = self.encodeEA(dst, mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword |= int64(eaBits)
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleNot(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 1
+		{
+			ret new([]uint16), error("NOT requires 1 operand")
+		}
+		dst = operands[0]
+
+		opword, err = applyCommonSize(int64(OPNOT), mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		eaBits, eaExt, err2 = self.encodeEA(dst, mn.size)
+		if err2 != nil
+		{
+			ret new([]uint16), err2
+		}
+		opword |= int64(eaBits)
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+}

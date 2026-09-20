@@ -1,0 +1,72 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+fn assembleLink(operands:[]Operand) []uint16, error
+{
+	if len(operands) != 2
+	{
+		ret new([]uint16), error("LINK requires 2 operands: (An, #<displacement>)")
+	}
+
+	regOp = operands[0]
+	immOp = operands[1]
+
+	if regOp.mode != ModeAddr
+	{
+		ret new([]uint16), error("first operand of LINK must be an address register (An)")
+	}
+	if !operandIsImmediate(immOp)
+	{
+		ret new([]uint16), error("second operand of LINK must be an immediate displacement")
+	}
+	if len(immOp.extensionWords) != 1
+	{
+		ret new([]uint16), error("LINK displacement must be a 16-bit value")
+	}
+
+	opword:int64 = int64(OPLINK)
+	opword |= int64(regOp.reg)
+
+	ret [uint16(opword & 0xFFFF), immOp.extensionWords[0]], nil
+}
+
+fn assembleUnlk(operands:[]Operand) []uint16, error
+{
+	if len(operands) != 1
+	{
+		ret new([]uint16), error("UNLK requires 1 operand: (An)")
+	}
+
+	regOp = operands[0]
+	if regOp.mode != ModeAddr
+	{
+		ret new([]uint16), error("operand of UNLK must be an address register (An)")
+	}
+
+	opword:int64 = int64(OPUNLK)
+	opword |= int64(regOp.reg)
+
+	ret [uint16(opword & 0xFFFF)], nil
+}
+
+extend class Assembler
+{
+	fn assembleStack(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		v = strings.ToLower(mn.value)
+		if v == "link"
+		{
+			rw, re = assembleLink(operands)
+			ret rw, re
+		}
+		if v == "unlk"
+		{
+			rw, re = assembleUnlk(operands)
+			ret rw, re
+		}
+		ret new([]uint16), error("unknown stack instruction: " + mn.value)
+	}
+}

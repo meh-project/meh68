@@ -1,0 +1,197 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+extend class Assembler
+{
+	fn assembleMisc(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		v = strings.ToLower(mn.value)
+		if v == "exg"
+		{
+			rw, re = self.assembleExg(operands)
+			ret rw, re
+		}
+		if v == "stop"
+		{
+			rw, re = self.assembleStop(operands)
+			ret rw, re
+		}
+		if v == "clr" or v == "neg" or v == "negx" or v == "swap" or v == "ext" or v == "tas"
+		{
+			rw, re = self.assembleMiscOneOp(mn, operands)
+			ret rw, re
+		}
+		if v == "reset" or v == "nop" or v == "illegal"
+		{
+			rw, re = self.assembleMiscNoOp(mn, operands)
+			ret rw, re
+		}
+		ret new([]uint16), error("unknown misc instruction: " + mn.value)
+	}
+
+	fn assembleStop(operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 1
+		{
+			ret new([]uint16), error("STOP requires one immediate operand")
+		}
+		src = operands[0]
+		if !operandIsImmediate(src)
+		{
+			ret new([]uint16), error("STOP operand must be immediate")
+		}
+		if len(src.extensionWords) == 0
+		{
+			ret new([]uint16), error("missing 16-bit immediate for STOP")
+		}
+		ret [OPSTOP, src.extensionWords[0]], nil
+	}
+
+	fn assembleMiscNoOp(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 0
+		{
+			ret new([]uint16), error(strings.ToUpper(mn.value) + " requires no operands")
+		}
+		if mn.value == "reset"
+		{
+			ret [OPRESET], nil
+		}
+		if mn.value == "nop"
+		{
+			ret [OPNOP], nil
+		}
+		if mn.value == "illegal"
+		{
+			ret [OPILLEGAL], nil
+		}
+		ret new([]uint16), error("unknown zero-operand misc instruction: " + mn.value)
+	}
+
+	fn assembleExg(operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error("EXG requires 2 operands")
+		}
+		op1 = operands[0]
+		op2 = operands[1]
+		opword:int64 = int64(OPEXG)
+
+		if op1.mode == ModeData and op2.mode == ModeData
+		{
+			opword |= 0x0040
+		}
+		else if op1.mode == ModeAddr and op2.mode == ModeAddr
+		{
+			opword |= 0x0048
+		}
+		else if op1.mode == ModeData and op2.mode == ModeAddr
+		{
+			opword |= 0x0088
+		}
+		else if op1.mode == ModeAddr and op2.mode == ModeData
+		{
+			opword |= 0x0088
+			tmp = op1
+			op1 = op2
+			op2 = tmp
+		}
+		else
+		{
+			ret new([]uint16), error("invalid operand combination for EXG")
+		}
+		opword |= (int64(op1.reg) << 9) | int64(op2.reg)
+		ret [uint16(opword & 0xFFFF)], nil
+	}
+
+	fn assembleMiscOneOp(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 1
+		{
+			ret new([]uint16), error(strings.ToUpper(mn.value) + " requires 1 operand")
+		}
+		dst = operands[0]
+		opword:int64 = 0
+		err:error = nil
+
+		v = strings.ToLower(mn.value)
+		if v == "clr"
+		{
+			opword, err = applyCommonSize(int64(OPCLR), mn.size)
+		}
+		else if v == "neg"
+		{
+			opword, err = applyCommonSize(int64(OPNEG), mn.size)
+		}
+		else if v == "negx"
+		{
+			opword, err = applyCommonSize(int64(OPNEGX), mn.size)
+		}
+		else if v == "swap"
+		{
+			if dst.mode != ModeData
+			{
+				ret new([]uint16), error("SWAP requires a data register")
+			}
+			opword = int64(OPSWAP) | int64(dst.reg)
+		}
+		else if v == "ext"
+		{
+			if dst.mode != ModeData
+			{
+				ret new([]uint16), error("EXT requires a data register")
+			}
+			opword = int64(OPEXT)
+			if mn.size == Size.Word or mn.size == Size.Invalid
+			{
+				opword |= 0x0080
+			}
+			else if mn.size == Size.Long
+			{
+				opword |= 0x00C0
+			}
+			else
+			{
+				ret new([]uint16), error("EXT only supports .w and .l sizes")
+			}
+			opword |= int64(dst.reg)
+		}
+		else if v == "tas"
+		{
+			opword = int64(OPTAS)
+		}
+		else
+		{
+			ret new([]uint16), error("unsupported misc one-op instruction: " + mn.value)
+		}
+
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		eaSize = mn.size
+		if v == "tas"
+		{
+			eaSize = Size.Byte
+		}
+
+		eaBits, extWords, err2 = self.encodeEA(dst, eaSize)
+		if err2 != nil
+		{
+			ret new([]uint16), error("invalid addressing mode for " + mn.value + ": " + format("{}", err2))
+		}
+
+		opword |= int64(eaBits)
+		words = [uint16(opword & 0xFFFF)]
+		for e = extWords
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+}

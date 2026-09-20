@@ -1,0 +1,89 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+extend class Assembler
+{
+	fn assembleBcd(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		v = strings.ToLower(mn.value)
+		if v == "abcd"
+		{
+			rw, re = self.assembleAbcdSbcd(true, operands)
+			ret rw, re
+		}
+		if v == "sbcd"
+		{
+			rw, re = self.assembleAbcdSbcd(false, operands)
+			ret rw, re
+		}
+		if v == "nbcd"
+		{
+			rw, re = self.assembleNbcd(operands)
+			ret rw, re
+		}
+		ret new([]uint16), error("unknown BCD instruction: " + mn.value)
+	}
+
+	fn assembleAbcdSbcd(isAdd:bool, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error("ABCD/SBCD require 2 operands")
+		}
+		src = operands[0]
+		dst = operands[1]
+
+		opword:int64 = 0
+		if isAdd
+		{
+			opword = 0xC100
+		}
+		else
+		{
+			opword = 0x8100
+		}
+
+		if src.mode == ModeData and dst.mode == ModeData
+		{
+			opword |= (int64(dst.reg) << 9) | int64(src.reg)
+		}
+		else if src.mode == ModeAddrPreDec and dst.mode == ModeAddrPreDec
+		{
+			opword |= (int64(dst.reg) << 9) | (1 << 3) | int64(src.reg)
+		}
+		else
+		{
+			ret new([]uint16), error("invalid operand combination for ABCD/SBCD: " + src.raw + ", " + dst.raw)
+		}
+
+		ret [uint16(opword & 0xFFFF)], nil
+	}
+
+	fn assembleNbcd(operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 1
+		{
+			ret new([]uint16), error("NBCD requires 1 operand")
+		}
+
+		dst = operands[0]
+		opword:int64 = int64(OPNBCD)
+
+		eaBits, eaExt, err = self.encodeEA(dst, Size.Byte)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword |= int64(eaBits)
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+}

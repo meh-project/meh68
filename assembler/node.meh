@@ -1,0 +1,24 @@
+@mod assembler
+
+enum NodeType
+{
+	Instruction
+	Label
+	Directive
+}
+
+class Node
+{
+	nodeType:NodeType
+	label:string
+	mnemonic:Mnemonic
+	operands:[]Operand
+	parts:[]string
+	size:int64
+	forceLong:bool
+	fn init()
+	{
+		self.operands = new([]Operand)
+		self.parts = new([]string)
+	}
+}

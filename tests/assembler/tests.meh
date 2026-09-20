@@ -1,0 +1,190 @@
+@mod assemblertests
+@inc test
+@inc os
+@inc assembler
+
+fn hexString(data:[]byte) string
+{
+	s = ""
+	for b = data
+	{
+		s = s + format("{:02x}", b)
+	}
+	ret s
+}
+
+fn asmHex(src:string) string, error
+{
+	code, err = assembler.Assemble(src, 0)
+	if err != nil
+	{
+		ret "", err
+	}
+	ret hexString(code), nil
+}
+
+fn check(t:test.Tester, src:string, expected:string)
+{
+	got, err = asmHex(src)
+	if err != nil
+	{
+		t.fail(src + " -> unexpected error: " + format("{}", err))
+		ret
+	}
+	t.equalStr(got, expected, src)
+}
+
+fn testImmediateSizes(t:test.Tester)
+{
+	check(t, "move.b #$7F,d0", "103c007f")
+	check(t, "move.w #$1234,d0", "303c1234")
+	check(t, "move.l #$12345678,d0", "203c12345678")
+	check(t, "move.l #$12345,d0", "203c00012345")
+	check(t, "move.l #$1234,d0", "203c00001234")
+}
+
+fn testShiftRotate(t:test.Tester)
+{
+	check(t, "asl.w #2,d3", "e543")
+	check(t, "lsl.w (a0)", "e1d8")
+}
+
+fn testBitManipulation(t:test.Tester)
+{
+	check(t, "btst #1,(a0)", "08100001")
+	check(t, "btst d2,(a0)", "0510")
+}
+
+fn testMaths(t:test.Tester)
+{
+	check(t, "add.w #4,d2", "5842")
+	check(t, "addi.w #$1234,a1", "06491234")
+	check(t, "adda.l d3,a2", "d5c3")
+	check(t, "muls (a0),d0", "c1d0")
+}
+
+fn testMisc(t:test.Tester)
+{
+	check(t, "exg d0,d1", "c141")
+	check(t, "swap d2", "4842")
+	check(t, "ext.l d3", "48c3")
+	check(t, "tas (a0)", "4ad0")
+	check(t, "stop #$2700", "4e722700")
+	check(t, "reset", "4e70")
+	check(t, "nop", "4e71")
+	check(t, "illegal", "4afc")
+}
+
+fn testMovem(t:test.Tester)
+{
+	check(t, "movem.w d0/d1/a0,(a1)", "48910103")
+	check(t, "movem.w d0-d3,-(a7)", "48a700f0")
+	check(t, "movem.w d3-d1,(a0)", "4890000e")
+
+	_, err = assembler.Assemble("movem.w d3-a1,(a0)", 0)
+	t.expect(err != nil, "movem range cannot cross groups")
+	_, err = assembler.Assemble("movem.w d0-d8,(a0)", 0)
+	t.expect(err != nil, "movem register number out of range")
+}
+
+fn testMovep(t:test.Tester)
+{
+	check(t, "movep.w d2,$10(a3)", "058b0010")
+	check(t, "movep.l -2(a1),d0", "0149fffe")
+}
+
+fn testStack(t:test.Tester)
+{
+	check(t, "link a6,#-32", "4e56ffe0")
+	check(t, "unlk a6", "4e5e")
+}
+
+fn testStatus(t:test.Tester)
+{
+	check(t, "move d0,sr", "46c0")
+	check(t, "move sr,d1", "40c1")
+	check(t, "andi #$2700,sr", "027c2700")
+	check(t, "move a3,usp", "4e63")
+	check(t, "move usp,a4", "4e6c")
+}
+
+fn testTrap(t:test.Tester)
+{
+	check(t, "trap #5", "4e45")
+	check(t, "trapv", "4e76")
+	_, err = assembler.Assemble("trap #20", 0)
+	t.expect(err != nil, "trap vector out of range")
+}
+
+fn testBcd(t:test.Tester)
+{
+	check(t, "abcd d1,d2", "c501")
+	check(t, "abcd -(a3),-(a4)", "c90b")
+	check(t, "nbcd (a0)", "4810")
+	check(t, "nbcd d2", "4802")
+}
+
+fn testBranches(t:test.Tester)
+{
+	check(t, "bra next\nnext:\nnop", "600000024e71")
+	check(t, "bra fwd\nnop\nfwd:\nnop", "60024e714e71")
+}
+
+fn testCharAndIndex(t:test.Tester)
+{
+	check(t, "dc.b 'A'", "4100")
+	check(t, "move.b #'A',d0", "103c0041")
+
+	_, err = assembler.Assemble("move.w 128(a0,d1.w),d0", 0)
+	t.expect(err != nil, "index displacement out of 8-bit range")
+	_, err = assembler.Assemble("move.w 128(pc,d1.w),d0", 0)
+	t.expect(err != nil, "pc-index displacement out of 8-bit range")
+}
+
+fn testErrors(t:test.Tester)
+{
+	inputs = new([]string)
+	inputs.append("move.x d0,d1")
+	inputs.append("move #$100000000,d0")
+	inputs.append("dc.w $zzzz")
+	inputs.append("movem d0-d8,d0")
+	inputs.append("bra label")
+	for src = inputs
+	{
+		_, err = assembler.Assemble(src, 0)
+		t.expect(err != nil, "expected error for: " + src)
+	}
+}
+
+fn testForcedShortOutOfRange(t:test.Tester)
+{
+	src = "start:\nbra.s target\n"
+	for i = 0; i < 300; i += 1
+	{
+		src = src + "dc.b $FF\n"
+	}
+	src = src + "target:\nnop\n"
+	_, err = assembler.Assemble(src, 0x1000)
+	t.expect(err != nil, "forced short branch out of range must fail")
+}
+
+fn testExamples(t:test.Tester)
+{
+	names = new([]string)
+	names.append("bubblesort")
+	names.append("fibonacci")
+	names.append("full")
+	names.append("hello")
+	names.append("main")
+	for name = names
+	{
+		data, err = os.Readfile("examples/" + name + ".asm")
+		if err != nil
+		{
+			t.fail("read " + name + ": " + format("{}", err))
+			continue
+		}
+		_, aerr = assembler.Assemble(data, 0)
+		t.expect(aerr == nil, "assemble " + name)
+	}
+}

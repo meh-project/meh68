@@ -1,0 +1,552 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc os
+@dot os
+@inc m68k
+@dot m68k
+
+const RegLabel:uint16 = 0xFE
+const RegStatus:uint16 = 0xFFFF
+
+class Assembler
+{
+	symbols:map[string]int64
+	labels:map[string]int64
+	outputPos:int64
+	baseAddress:int64
+	fn init()
+	{
+		self.symbols = new(map[string]int64)
+		self.labels = new(map[string]int64)
+	}
+}
+
+fn Assemble(src:string, baseAddress:int64) []byte, error
+{
+	asm = new Assembler
+	rw, re = asm.assemble(src, baseAddress)
+	ret rw, re
+}
+
+fn AssembleFile(path:string, baseAddress:int64) []byte, error
+{
+	data, err = os.Readfile(path)
+	if err != nil
+	{
+		ret new([]byte), err
+	}
+	rw, re = Assemble(data, baseAddress)
+	ret rw, re
+}
+
+fn isBranchMnemonic(val:string) bool
+{
+	if val == "bra" or val == "bsr" or val == "bhi" or val == "bls" or
+		val == "bcc" or val == "bcs" or val == "bne" or val == "beq" or
+		val == "bvc" or val == "bvs" or val == "bpl" or val == "bmi" or
+		val == "bge" or val == "blt" or val == "bgt" or val == "ble"
+	{
+		ret true
+	}
+	ret strings.HasPrefix(val, "db")
+}
+
+fn pcRelativeAllowed(mn:Mnemonic, index:int64, count:int64) bool
+{
+	if count == 1
+	{
+		v = strings.ToLower(mn.value)
+		if v == "pea" or v == "jmp" or v == "jsr"
+		{
+			ret true
+		}
+		ret false
+	}
+	ret index < count - 1
+}
+
+fn splitOperands(s:string) []string
+{
+	result = new([]string)
+	parenLevel:int64 = 0
+	last:int64 = 0
+	for i = 0; i < len(s); i += 1
+	{
+		c = s[i]
+		if c == byte('(')
+		{
+			parenLevel += 1
+		}
+		else if c == byte(')')
+		{
+			parenLevel -= 1
+		}
+		else if c == byte(',') and parenLevel == 0
+		{
+			result.append(strings.Trim(strings.Substring(s, (last), (i) - (last))))
+			last = i + 1
+		}
+	}
+	result.append(strings.Trim(strings.Substring(s, (last), len(s) - (last))))
+	ret result
+}
+
+extend class Assembler
+{
+	fn assemble(src:string, baseAddress:int64) []byte, error
+	{
+		self.baseAddress = baseAddress
+		src = strings.Replace(src, "\r\n", "\n")
+		lines = strings.Split(src, "\n")
+		nodes, err = self.parseLines(lines)
+		if err != nil
+		{
+			ret new([]byte), error("parsing error: " + format("{}", err))
+		}
+
+		changed = true
+		for pass = 0; pass < 1000; pass += 1
+		{
+			if pass > 10
+			{
+				ret new([]byte), error("failed to stabilize label addresses after 10 passes")
+			}
+			changed, err = self.runSizingPass(nodes)
+			if err != nil
+			{
+				ret new([]byte), error(format("pass {} failed: {}", pass + 1, err))
+			}
+			if !changed
+			{
+				break
+			}
+		}
+
+		out = new([]byte)
+		pc = baseAddress
+		self.outputPos = 0
+
+		for n = nodes
+		{
+			if n.nodeType == NodeType.Label
+			{
+				continue
+			}
+
+			if n.nodeType == NodeType.Directive
+			{
+				dirName = strings.TrimPrefix(strings.ToLower(n.parts[0]), ".")
+				if dirName == "org"
+				{
+					addr, aerr = self.parseConstant(n.parts[1])
+					pc = addr
+					self.outputPos = pc - baseAddress
+					continue
+				}
+				if dirName == "even"
+				{
+					if self.outputPos % 2 != 0
+					{
+						out.append(byte(0))
+						self.outputPos = self.outputPos + 1
+						pc += 1
+					}
+					continue
+				}
+				bytes, err2 = self.generateDirectiveCode(n)
+				if err2 != nil
+				{
+					ret new([]byte), error(format("final generation failed for '{}': {}", n.parts, err2))
+				}
+				for b = bytes
+				{
+					out.append(b)
+				}
+				if len(bytes) > 0
+				{
+					self.outputPos = self.outputPos + len(bytes)
+					pc += len(bytes)
+				}
+			}
+			else
+			{
+				words, err3 = self.generateInstructionCode(n, pc, true)
+				if err3 != nil
+				{
+					ret new([]byte), error(format("final generation failed for '{}': {}", n.parts, err3))
+				}
+				if len(words) > 0
+				{
+					bytes = WordsToBytes(words)
+					for b = bytes
+					{
+						out.append(b)
+					}
+					self.outputPos = self.outputPos + len(bytes)
+					pc += len(bytes)
+				}
+			}
+		}
+
+		ret out, nil
+	}
+
+	fn runSizingPass(nodes:[]Node) bool, error
+	{
+		pc = self.baseAddress
+		changed = false
+
+		for n = nodes
+		{
+			if n.nodeType == NodeType.Label
+			{
+				addr, ok = self.labels[n.label]
+				if !ok or addr != pc
+				{
+					self.labels[n.label] = pc
+					changed = true
+				}
+				continue
+			}
+
+			oldSize = n.size
+			size:int64 = 0
+
+			if n.nodeType == NodeType.Directive
+			{
+				dirName = strings.TrimPrefix(strings.ToLower(n.parts[0]), ".")
+				if dirName == "org"
+				{
+					addr, err = self.parseConstant(n.parts[1])
+					if err != nil
+					{
+						ret false, err
+					}
+					pc = addr
+					continue
+				}
+				if dirName == "equ"
+				{
+					continue
+				}
+				dirSize, err2 = self.getDirectiveSize(n, pc)
+				if err2 != nil
+				{
+					ret false, err2
+				}
+				size = dirSize
+			}
+			else
+			{
+				if isBranchMnemonic(n.mnemonic.value)
+				{
+					size = self.getSizeBra(n, pc)
+				}
+				else
+				{
+					words, werr = self.generateInstructionCode(n, pc, false)
+					size = int64(len(words)) * 2
+				}
+			}
+
+			if oldSize != size
+			{
+				n.size = size
+				changed = true
+			}
+			pc += size
+		}
+
+		ret changed, nil
+	}
+
+	fn generateInstructionCode(n:Node, pc:int64, finalPass:bool) []uint16, error
+	{
+		operands:[]Operand = new([]Operand)
+		for o = n.operands
+		{
+			operands.append(o)
+		}
+
+		for i = 0; i < len(operands); i += 1
+		{
+			op = operands[i]
+			isBareLabel = op.mode == ModeOther and op.reg == RegLabel
+			isExplicitPCRel = op.mode == ModeOther and op.reg == ModePCRelative and op.label != ""
+
+			if isBareLabel or isExplicitPCRel
+			{
+				target, ok = self.labels[op.label]
+				if !ok
+				{
+					if finalPass
+					{
+						ret new([]uint16), error("undefined label: " + op.label)
+					}
+					operands[i].reg = ModeAbsLong
+					operands[i].extensionWords = [uint16(0), uint16(0)]
+					continue
+				}
+
+				offsetPC = pc + 2
+				offset = target - offsetPC
+
+				if isBranchMnemonic(n.mnemonic.value)
+				{
+					continue
+				}
+
+				if isExplicitPCRel
+				{
+					if offset < -32768 or offset > 32767
+					{
+						ret new([]uint16), error("pc-relative reference to '" + op.label + "' is out of range")
+					}
+					operands[i].extensionWords = [uint16(offset & 0xFFFF)]
+					continue
+				}
+
+				if pcRelativeAllowed(n.mnemonic, i, len(operands)) and offset >= -32768 and offset <= 32767
+				{
+					operands[i].reg = ModePCRelative
+					operands[i].extensionWords = [uint16(offset & 0xFFFF)]
+				}
+				else
+				{
+					operands[i].reg = ModeAbsLong
+					operands[i].extensionWords = [uint16((target >> 16) & 0xFFFF), uint16(target & 0xFFFF)]
+				}
+			}
+		}
+
+		if len(operands) > 0
+		{
+			for i = 0; i < len(operands); i += 1
+			{
+				raw = strings.ToLower(strings.Trim(operands[i].raw))
+				if raw == "sr" or raw == "ccr" or raw == "usp"
+				{
+					rw, re = self.assembleStatus(n.mnemonic, operands)
+					ret rw, re
+				}
+			}
+		}
+
+		v = n.mnemonic.value
+		if v == "movem"
+		{
+			rw, re = self.assembleMovem(n.mnemonic, operands)
+			ret rw, re
+		}
+		if v == "movep"
+		{
+			rw, re = self.assembleMovep(n.mnemonic, operands)
+			ret rw, re
+		}
+		if v == "move" or v == "movea" or v == "moveq"
+		{
+			rw, re = self.assembleMove(n.mnemonic, operands, pc)
+			ret rw, re
+		}
+		if v == "add" or v == "adda" or v == "sub" or v == "suba" or
+			v == "mulu" or v == "muls" or v == "divu" or v == "divs" or
+			v == "addx" or v == "subx" or v == "addq" or v == "subq" or
+			v == "addi" or v == "subi"
+		{
+			rw, re = self.assembleMath(n.mnemonic, operands)
+			ret rw, re
+		}
+		if v == "and" or v == "or" or v == "eor" or v == "not" or
+			v == "andi" or v == "ori" or v == "eori"
+		{
+			rw, re = self.assembleLogical(n.mnemonic, operands)
+			ret rw, re
+		}
+		if v == "lea" or v == "pea"
+		{
+			rw, re = self.assembleAddressMode(n.mnemonic, operands, pc)
+			ret rw, re
+		}
+		if v == "link" or v == "unlk"
+		{
+			rw, re = self.assembleStack(n.mnemonic, operands)
+			ret rw, re
+		}
+		if v == "cmp" or v == "cmpa" or v == "cmpi" or v == "tst" or v == "chk"
+		{
+			rw, re = self.assembleCompare(n.mnemonic, operands)
+			ret rw, re
+		}
+		if v == "abcd" or v == "sbcd" or v == "nbcd"
+		{
+			rw, re = self.assembleBcd(n.mnemonic, operands)
+			ret rw, re
+		}
+		if v == "clr" or v == "neg" or v == "negx" or v == "swap" or v == "ext" or
+			v == "tas" or v == "exg" or v == "reset" or v == "stop" or v == "nop" or v == "illegal"
+		{
+			rw, re = self.assembleMisc(n.mnemonic, operands)
+			ret rw, re
+		}
+		if v == "btst" or v == "bset" or v == "bclr" or v == "bchg" or
+			v == "lsl" or v == "lsr" or v == "asl" or v == "asr" or v == "rol" or v == "ror"
+		{
+			rw, re = self.assembleBitwise(n.mnemonic, operands)
+			ret rw, re
+		}
+		if v == "trap" or v == "trapv"
+		{
+			rw, re = self.assembleTrap(n.mnemonic, operands)
+			ret rw, re
+		}
+		if v == "rte" or v == "rtr" or v == "rts" or v == "jmp" or v == "jsr" or
+			v == "bra" or v == "bsr" or v == "bhi" or v == "bls" or v == "bcc" or
+			v == "bcs" or v == "bne" or v == "beq" or v == "bvc" or v == "bvs" or
+			v == "bpl" or v == "bmi" or v == "bge" or v == "blt" or v == "bgt" or v == "ble"
+		{
+			rw, re = self.assembleFlow(n.mnemonic, operands, pc, n.size)
+			ret rw, re
+		}
+
+		if strings.HasPrefix(v, "s")
+		{
+			rw, re = self.assembleScc(n.mnemonic, operands)
+			ret rw, re
+		}
+		if strings.HasPrefix(v, "db")
+		{
+			rw, re = self.assembleDbcc(n.mnemonic, operands, pc)
+			ret rw, re
+		}
+
+		if !finalPass
+		{
+			ret [uint16(0), uint16(0), uint16(0)], nil
+		}
+		ret new([]uint16), error("unknown instruction: " + v)
+	}
+
+	fn parseLines(lines:[]string) []Node, error
+	{
+		nodes = new([]Node)
+		for i = 0; i < len(lines); i += 1
+		{
+			line = lines[i]
+			ci = strings.IndexByte(line, byte(';'))
+			if ci != -1
+			{
+				line = strings.Substring(line, (0), (ci) - (0))
+			}
+			line = strings.Trim(line)
+			if line == "" or strings.HasPrefix(line, "*")
+			{
+				continue
+			}
+
+			label = ""
+			if strings.Contains(line, ":")
+			{
+				parts = strings.SplitN(line, ":", 2)
+				parsedLabel = strings.Trim(parts[0])
+				if !strings.ContainsAny(parsedLabel, " \t")
+				{
+					label = strings.ToLower(parsedLabel)
+					n = new Node
+					n.nodeType = NodeType.Label
+					n.label = label
+					n.parts = [label + ":"]
+					nodes.append(n)
+					line = strings.Trim(parts[1])
+				}
+			}
+			if line == ""
+			{
+				continue
+			}
+
+			mnemonic = ""
+			operandStr = ""
+			firstSpace = strings.IndexAny(line, " \t")
+			if firstSpace == -1
+			{
+				mnemonic = line
+			}
+			else
+			{
+				mnemonic = strings.Substring(line, (0), (firstSpace) - (0))
+				operandStr = strings.Trim(strings.Substring(line, (firstSpace), len(line) - (firstSpace)))
+			}
+
+			opFields = strings.Fields(operandStr)
+			if len(opFields) > 0 and strings.EqualFold(opFields[0], "equ")
+			{
+				expr = ""
+				if len(opFields) > 1
+				{
+					expr = strings.Join(opFields[1:], " ")
+				}
+				val, err = self.parseConstant(expr)
+				if err != nil
+				{
+					ret new([]Node), error(format("line {}: invalid equ value for {}: {}", i + 1, mnemonic, err))
+				}
+				self.symbols[strings.ToLower(mnemonic)] = val
+				continue
+			}
+
+			nodeParts = new([]string)
+			nodeParts.append(mnemonic)
+			if operandStr != ""
+			{
+				nodeParts.append(operandStr)
+			}
+
+			directiveCheck = strings.ToLower(strings.TrimPrefix(mnemonic, "."))
+			if directiveCheck == "dc.b" or directiveCheck == "dc.w" or directiveCheck == "dc.l" or
+				directiveCheck == "ds.b" or directiveCheck == "ds.w" or directiveCheck == "ds.l" or
+				directiveCheck == "org" or directiveCheck == "even"
+			{
+				n = new Node
+				n.nodeType = NodeType.Directive
+				n.parts = nodeParts
+				nodes.append(n)
+				continue
+			}
+
+			mn, err2 = parseMnemonic(mnemonic)
+			if err2 != nil
+			{
+				ret new([]Node), error(format("line {}: {}", i + 1, err2))
+			}
+
+			operands = new([]Operand)
+			if operandStr != ""
+			{
+				pieces = splitOperands(operandStr)
+				for piece = pieces
+				{
+					piece = strings.Trim(piece)
+					if piece == ""
+					{
+						continue
+					}
+					op, err3 = self.parseOperand(piece)
+					if err3 != nil
+					{
+						ret new([]Node), error(format("line {}: error parsing operand '{}': {}", i + 1, piece, err3))
+					}
+					operands.append(op)
+				}
+			}
+
+			n = new Node
+			n.nodeType = NodeType.Instruction
+			n.mnemonic = mn
+			n.operands = operands
+			n.parts = nodeParts
+			nodes.append(n)
+		}
+		ret nodes, nil
+	}
+}

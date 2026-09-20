@@ -1,0 +1,255 @@
+@mod assembler
+@inc strings
+@dot strings
+
+struct DcToken
+{
+	value:string
+	quoted:bool
+}
+
+fn getElementSize(directive:string) int64
+{
+	d = strings.ToLower(strings.TrimPrefix(directive, "."))
+	if d == "dc.b" or d == "ds.b" or d == "dcb" or d == "dsb"
+	{
+		ret 1
+	}
+	if d == "dc.w" or d == "ds.w" or d == "dcw" or d == "dsw"
+	{
+		ret 2
+	}
+	if d == "dc.l" or d == "ds.l" or d == "dcl" or d == "dsl"
+	{
+		ret 4
+	}
+	ret 1
+}
+
+fn splitDcValues(s:string) []DcToken
+{
+	tokens = new([]DcToken)
+	inQuote = false
+	quoteChar:byte = 0
+	cur = new([]byte)
+
+	for i = 0; i < len(s); i += 1
+	{
+		c = s[i]
+		if c == byte(39) or c == byte(34)
+		{
+			if inQuote and c == quoteChar
+			{
+				t = new DcToken
+				t.value = str(cur)
+				t.quoted = true
+				tokens.append(t)
+				cur = new([]byte)
+				inQuote = false
+			}
+			else if !inQuote
+			{
+				inQuote = true
+				quoteChar = c
+			}
+			else
+			{
+				cur.append(c)
+			}
+		}
+		else if c == byte(',')
+		{
+			if !inQuote
+			{
+				val = strings.Trim(str(cur))
+				if val != ""
+				{
+					t = new DcToken
+					t.value = val
+					t.quoted = false
+					tokens.append(t)
+				}
+				cur = new([]byte)
+			}
+			else
+			{
+				cur.append(c)
+			}
+		}
+		else
+		{
+			cur.append(c)
+		}
+	}
+
+	val = strings.Trim(str(cur))
+	if val != "" and !inQuote
+	{
+		t = new DcToken
+		t.value = val
+		t.quoted = false
+		tokens.append(t)
+	}
+	ret tokens
+}
+
+fn zeroBytes(n:int64) []byte
+{
+	out = new([]byte)
+	for i = 0; i < n; i += 1
+	{
+		out.append(byte(0))
+	}
+	ret out
+}
+
+extend class Assembler
+{
+	fn getDirectiveSize(n:Node, pc:int64) int64, error
+	{
+		raw = strings.ToLower(n.parts[0])
+		dir = strings.TrimPrefix(raw, ".")
+
+		if dir == "org" or dir == "equ"
+		{
+			ret 0, nil
+		}
+		if dir == "even"
+		{
+			if pc % 2 != 0
+			{
+				ret 1, nil
+			}
+			ret 0, nil
+		}
+		if dir == "dc.b" or dir == "dc.w" or dir == "dc.l"
+		{
+			if len(n.parts) < 2
+			{
+				ret 0, error(n.parts[0] + " requires at least one value")
+			}
+			values = strings.Join(n.parts[1:], " ")
+			ret self.calculateDcSize(dir, values), nil
+		}
+		if dir == "ds.b" or dir == "ds.w" or dir == "ds.l"
+		{
+			if len(n.parts) != 2
+			{
+				ret 0, error(n.parts[0] + " requires a single count argument")
+			}
+			count, err = self.parseConstant(n.parts[1])
+			if err != nil
+			{
+				ret 0, error("invalid count for " + n.parts[0] + ": " + format("{}", err))
+			}
+			ret count * getElementSize(dir), nil
+		}
+		ret 0, error("unknown directive: " + n.parts[0])
+	}
+
+	fn generateDirectiveCode(n:Node) []byte, error
+	{
+		raw = strings.ToLower(n.parts[0])
+		dir = strings.TrimPrefix(raw, ".")
+
+		if dir == "org" or dir == "equ" or dir == "even"
+		{
+			ret new([]byte), nil
+		}
+		if dir == "dc.b" or dir == "dc.w" or dir == "dc.l"
+		{
+			if len(n.parts) < 2
+			{
+				ret new([]byte), error(n.parts[0] + " requires at least one value")
+			}
+			values = strings.Join(n.parts[1:], " ")
+			rw, re = self.assembleDc(dir, values)
+			ret rw, re
+		}
+		if dir == "ds.b" or dir == "ds.w" or dir == "ds.l"
+		{
+			if len(n.parts) != 2
+			{
+				ret new([]byte), error(n.parts[0] + " requires a single count argument")
+			}
+			count, err = self.parseConstant(n.parts[1])
+			if err != nil
+			{
+				ret new([]byte), error("invalid count for " + n.parts[0] + ": " + format("{}", err))
+			}
+			ret zeroBytes(count * getElementSize(dir)), nil
+		}
+		ret new([]byte), error("unknown directive: " + n.parts[0])
+	}
+
+	fn calculateDcSize(directive:string, values:string) int64
+	{
+		elementSize = getElementSize(directive)
+		size:int64 = 0
+		tokens = splitDcValues(values)
+		for tok = tokens
+		{
+			if tok.quoted
+			{
+				size += len(tok.value)
+			}
+			else
+			{
+				size += elementSize
+			}
+		}
+		if elementSize == 1 and size % 2 == 1
+		{
+			size += 1
+		}
+		ret size
+	}
+
+	fn assembleDc(directive:string, values:string) []byte, error
+	{
+		elementSize = getElementSize(directive)
+		buf = new([]byte)
+		tokens = splitDcValues(values)
+
+		for tok = tokens
+		{
+			if tok.quoted
+			{
+				for i = 0; i < len(tok.value); i += 1
+				{
+					buf.append(tok.value[i])
+				}
+				continue
+			}
+
+			val, err = self.parseConstant(tok.value)
+			if err != nil
+			{
+				ret new([]byte), error("invalid constant '" + tok.value + "': " + format("{}", err))
+			}
+
+			if elementSize == 1
+			{
+				buf.append(byte(val & 0xFF))
+			}
+			else if elementSize == 2
+			{
+				buf.append(byte((val >> 8) & 0xFF))
+				buf.append(byte(val & 0xFF))
+			}
+			else if elementSize == 4
+			{
+				buf.append(byte((val >> 24) & 0xFF))
+				buf.append(byte((val >> 16) & 0xFF))
+				buf.append(byte((val >> 8) & 0xFF))
+				buf.append(byte(val & 0xFF))
+			}
+		}
+
+		if elementSize == 1 and len(buf) % 2 == 1
+		{
+			buf.append(byte(0))
+		}
+		ret buf, nil
+	}
+}

@@ -1,4 +1,68 @@
+@mod main
+@inc args
+@dot args
+@inc os
+@inc assembler
+@inc m68k
+
 fn main()
 {
-	println("asm68: assembler not yet implemented")
+	root = new Command("asm68", "Assemble MC68000 source into a flat big-endian binary")
+	root.addPosList("SOURCE", "Source file(s) to assemble, in order")
+	root.addStr("o", "out", "Binary output file (default: stdout)", "")
+
+	root.setHandler(fn (opt:ArgParser, rest:[]string) error
+	{
+		files = opt.getPosStrList("SOURCE")
+		if len(files) == 0
+		{
+			ret error("no source files specified")
+		}
+
+		src = ""
+		count:int64 = 0
+		for f = files
+		{
+			data, err = os.Readfile(f)
+			if err != nil
+			{
+				ret err
+			}
+			src = src + data + "\n"
+			count += len(data)
+		}
+
+		println("Read {} bytes of source code.", count)
+		code, aerr = assembler.Assemble(src, 0)
+		if aerr != nil
+		{
+			ret aerr
+		}
+
+		outFile = opt.getStr("o")
+		if outFile != ""
+		{
+			werr = os.Writefile(outFile, str(code))
+			if werr != nil
+			{
+				ret werr
+			}
+			println("Assembled binary written in M68K big-endian format to {}", outFile)
+			ret nil
+		}
+
+		m68k.Hexdump(code)
+		ret nil
+	})
+
+	e = RunApp(root, argv)
+	if e != nil
+	{
+		if e.str() == "a command is required"
+		{
+			ret
+		}
+		println("asm68: {}", e)
+		exit(1)
+	}
 }

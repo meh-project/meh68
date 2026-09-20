@@ -1,0 +1,254 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+fn assembleRts() []uint16, error
+{
+	ret [OPRTS], nil
+}
+
+fn assembleRtr() []uint16, error
+{
+	ret [OPRTR], nil
+}
+
+fn assembleRte() []uint16, error
+{
+	ret [OPRTE], nil
+}
+
+extend class Assembler
+{
+	fn assembleFlow(mn:Mnemonic, operands:[]Operand, pc:int64, size:int64) []uint16, error
+	{
+		if mn.value == "jmp" or mn.value == "jsr"
+		{
+			rw, re = self.assembleJmpJsr(mn, operands)
+			ret rw, re
+		}
+		if mn.value == "rts"
+		{
+			rw, re = assembleRts()
+			ret rw, re
+		}
+		if mn.value == "rtr"
+		{
+			rw, re = assembleRtr()
+			ret rw, re
+		}
+		if mn.value == "rte"
+		{
+			rw, re = assembleRte()
+			ret rw, re
+		}
+		if mn.value == "bra" or mn.value == "bsr" or mn.value == "bhi" or mn.value == "bls" or
+			mn.value == "bcc" or mn.value == "bcs" or mn.value == "bne" or mn.value == "beq" or
+			mn.value == "bvc" or mn.value == "bvs" or mn.value == "bpl" or mn.value == "bmi" or
+			mn.value == "bge" or mn.value == "blt" or mn.value == "bgt" or mn.value == "ble"
+		{
+			rw, re = self.assembleBra(mn, operands, pc, size)
+			ret rw, re
+		}
+		ret new([]uint16), error("unknown flow instruction: " + mn.value)
+	}
+
+	fn getSizeBra(n:Node, pc:int64) int64
+	{
+		if n.mnemonic.size == Size.Byte
+		{
+			ret 2
+		}
+		if n.mnemonic.size == Size.Word
+		{
+			ret 4
+		}
+		if len(n.operands) == 0
+		{
+			ret 2
+		}
+
+		label = strings.ToLower(strings.Trim(n.operands[0].raw))
+		target, ok = self.labels[label]
+		if !ok
+		{
+			ret 4
+		}
+
+		offset = target - (pc + 2)
+		if offset == 0
+		{
+			n.forceLong = true
+			ret 4
+		}
+		if n.forceLong
+		{
+			ret 4
+		}
+		if offset >= -128 and offset <= 127
+		{
+			ret 2
+		}
+		ret 4
+	}
+
+	fn assembleJmpJsr(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 1
+		{
+			ret new([]uint16), error(strings.ToUpper(mn.value) + " requires 1 operand")
+		}
+		src = operands[0]
+
+		target, ok = self.labels[strings.ToLower(src.raw)]
+		if ok
+		{
+			if mn.value == "jmp"
+			{
+				ret [uint16(0x4EF9), uint16((target >> 16) & 0xFFFF), uint16(target & 0xFFFF)], nil
+			}
+			ret [uint16(0x4EB9), uint16((target >> 16) & 0xFFFF), uint16(target & 0xFFFF)], nil
+		}
+
+		opword:int64 = int64(OPJSR)
+		if mn.value == "jmp"
+		{
+			opword = int64(OPJMP)
+		}
+
+		eaBits, eaExt, err = self.encodeEA(src, Size.Long)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword |= int64(eaBits)
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleBra(mn:Mnemonic, operands:[]Operand, pc:int64, size:int64) []uint16, error
+	{
+		if len(operands) != 1
+		{
+			ret new([]uint16), error("branch instruction requires 1 operand")
+		}
+		label = strings.ToLower(strings.Trim(operands[0].raw))
+
+		baseOpcode, ok = BranchOpcode(mn.value)
+		if !ok
+		{
+			ret new([]uint16), error("unknown branch type: " + mn.value)
+		}
+
+		target, found = self.labels[label]
+		if !found
+		{
+			ret new([]uint16), error("undefined label: " + label)
+		}
+
+		offset = target - (pc + 2)
+		if size == 2
+		{
+			if offset == 0
+			{
+				ret new([]uint16), error("short branch to '" + label + "' would have a zero displacement; use the word form")
+			}
+			if offset < -128 or offset > 127
+			{
+				ret new([]uint16), error(format("short branch to '{}' out of range ({})", label, offset))
+			}
+			baseOpcode |= uint16(offset & 0xFF)
+			ret [baseOpcode], nil
+		}
+
+		if offset < -32768 or offset > 32767
+		{
+			ret new([]uint16), error(format("branch to '{}' out of range ({})", label, offset))
+		}
+		ret [baseOpcode, uint16(offset & 0xFFFF)], nil
+	}
+
+	fn assembleScc(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 1
+		{
+			ret new([]uint16), error("scc requires 1 operand")
+		}
+		dst = operands[0]
+
+		condStr = strings.ToLower(strings.TrimPrefix(mn.value, "s"))
+		condCode, ok = ConditionCode(condStr)
+		if !ok
+		{
+			ret new([]uint16), error("unknown condition code '" + condStr + "' for scc")
+		}
+
+		if dst.mode == ModeAddr
+		{
+			ret new([]uint16), error("scc destination cannot be an address register")
+		}
+
+		opword:int64 = int64(OPScc)
+		opword |= int64(condCode) << 8
+		opword |= (int64(dst.mode) << 3) | int64(dst.reg)
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = dst.extensionWords
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleDbcc(mn:Mnemonic, operands:[]Operand, pc:int64) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error("dbcc requires 2 operands (Dn, label)")
+		}
+		src = operands[0]
+		dst = operands[1]
+
+		if src.mode != ModeData
+		{
+			ret new([]uint16), error("first operand of dbcc must be a data register")
+		}
+
+		condStr = strings.ToLower(strings.TrimPrefix(mn.value, "db"))
+		if condStr == "ra"
+		{
+			condStr = "f"
+		}
+
+		condCode, ok = ConditionCode(condStr)
+		if !ok
+		{
+			ret new([]uint16), error("unknown condition code '" + condStr + "' for dbcc")
+		}
+
+		opword:int64 = int64(OPDBcc)
+		opword |= int64(condCode) << 8
+		opword |= int64(src.reg)
+
+		labelName = strings.ToLower(strings.Trim(dst.raw))
+		target, found = self.labels[labelName]
+		if !found
+		{
+			ret new([]uint16), error("undefined label '" + labelName + "'")
+		}
+
+		offset = target - (pc + 2)
+		if offset < -32768 or offset > 32767
+		{
+			ret new([]uint16), error("branch target out of range for dbcc")
+		}
+
+		ret [uint16(opword & 0xFFFF), uint16(offset & 0xFFFF)], nil
+	}
+}

@@ -1,0 +1,358 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+extend class Assembler
+{
+	fn isQuickImmediate(src:Operand) bool
+	{
+		if !operandIsImmediate(src)
+		{
+			ret false
+		}
+		val, err = self.parseConstant(src.raw)
+		ret err == nil and val >= 1 and val <= 8
+	}
+
+	fn assembleMath(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		v = strings.ToLower(mn.value)
+		if v == "add" or v == "adda" or v == "addq" or v == "addi"
+		{
+			rw, re = self.assembleAdd(mn, operands)
+			ret rw, re
+		}
+		if v == "sub" or v == "suba" or v == "subq" or v == "subi"
+		{
+			rw, re = self.assembleSub(mn, operands)
+			ret rw, re
+		}
+		if v == "addx" or v == "subx"
+		{
+			rw, re = self.assembleAddxSubx(mn, operands)
+			ret rw, re
+		}
+		if v == "muls" or v == "mulu"
+		{
+			rw, re = self.assembleMul(mn, operands)
+			ret rw, re
+		}
+		if v == "divs" or v == "divu"
+		{
+			rw, re = self.assembleDiv(mn, operands)
+			ret rw, re
+		}
+		if v == "neg" or v == "negx"
+		{
+			rw, re = self.assembleMisc(mn, operands)
+			ret rw, re
+		}
+		ret new([]uint16), error("unknown math instruction: " + mn.value)
+	}
+
+	fn assembleAdd(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		rw, re = self.assembleAddSub(mn, operands, true)
+		ret rw, re
+	}
+
+	fn assembleSub(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		rw, re = self.assembleAddSub(mn, operands, false)
+		ret rw, re
+	}
+
+	fn assembleAddSub(mn:Mnemonic, operands:[]Operand, isAdd:bool) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error(strings.ToUpper(mn.value) + " requires 2 operands")
+		}
+		src = operands[0]
+		dst = operands[1]
+
+		opq:int64 = 0
+		opi:int64 = 0
+		opa:int64 = 0
+		op:int64 = 0
+		if isAdd
+		{
+			opq = int64(OPADDQ)
+			opi = int64(OPADDI)
+			opa = int64(OPADDA)
+			op = int64(OPADD)
+		}
+		else
+		{
+			opq = int64(OPSUBQ)
+			opi = int64(OPSUBI)
+			opa = int64(OPSUBA)
+			op = int64(OPSUB)
+		}
+
+		if self.isQuickImmediate(src)
+		{
+			opword = opq
+			val, verr = self.parseConstant(src.raw)
+			if verr != nil
+			{
+				ret new([]uint16), verr
+			}
+			data = val
+			if val == 8
+			{
+				data = 0
+			}
+			opword |= data << 9
+
+			opword, err = applyCommonSize(opword, mn.size)
+			if err != nil
+			{
+				ret new([]uint16), err
+			}
+
+			eaBits, ext, err2 = self.encodeEA(dst, mn.size)
+			if err2 != nil
+			{
+				ret new([]uint16), err2
+			}
+			opword |= int64(eaBits)
+			words = [uint16(opword & 0xFFFF)]
+			for e = ext
+			{
+				words.append(e)
+			}
+			ret words, nil
+		}
+
+		if operandIsImmediate(src)
+		{
+			opword = opi
+			opword, err = applyCommonSize(opword, mn.size)
+			if err != nil
+			{
+				ret new([]uint16), err
+			}
+
+			eaBits, ext, err2 = self.encodeEA(dst, mn.size)
+			if err2 != nil
+			{
+				ret new([]uint16), err2
+			}
+			opword |= int64(eaBits)
+
+			val, err3 = self.parseConstant(src.raw)
+			if err3 != nil
+			{
+				ret new([]uint16), err3
+			}
+
+			immExt:[]uint16 = new([]uint16)
+			if mn.size == Size.Long
+			{
+				immExt = [uint16((val >> 16) & 0xFFFF), uint16(val & 0xFFFF)]
+			}
+			else
+			{
+				immExt = [uint16(val & 0xFFFF)]
+			}
+
+			words = [uint16(opword & 0xFFFF)]
+			for e = immExt
+			{
+				words.append(e)
+			}
+			for e = ext
+			{
+				words.append(e)
+			}
+			ret words, nil
+		}
+
+		if dst.mode == ModeAddr
+		{
+			opword = opa
+			opword, err = applyAddrSize(opword, mn.size)
+			if err != nil
+			{
+				ret new([]uint16), err
+			}
+			opword |= int64(dst.reg) << 9
+
+			eaBits, ext, err2 = self.encodeEA(src, mn.size)
+			if err2 != nil
+			{
+				ret new([]uint16), err2
+			}
+			opword |= int64(eaBits)
+			words = [uint16(opword & 0xFFFF)]
+			for e = ext
+			{
+				words.append(e)
+			}
+			ret words, nil
+		}
+
+		opword = op
+		opword, err = applyCommonSize(opword, mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		eaBits:uint16 = 0
+		ext:[]uint16 = new([]uint16)
+		if dst.mode == ModeData
+		{
+			opword |= int64(dst.reg) << 9
+			eaBits, ext, err = self.encodeEA(src, mn.size)
+		}
+		else
+		{
+			opword |= 0x0100
+			opword |= int64(src.reg) << 9
+			eaBits, ext, err = self.encodeEA(dst, mn.size)
+		}
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		opword |= int64(eaBits)
+		words = [uint16(opword & 0xFFFF)]
+		for e = ext
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleAddxSubx(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error(strings.ToUpper(mn.value) + " requires 2 operands")
+		}
+		src = operands[0]
+		dst = operands[1]
+
+		opword:int64 = 0
+		if mn.value == "addx"
+		{
+			opword = int64(OPADDX)
+		}
+		else
+		{
+			opword = int64(OPSUBX)
+		}
+
+		opword, err = applyCommonSize(opword, mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		if src.mode == ModeData and dst.mode == ModeData
+		{
+			opword |= (int64(dst.reg) << 9) | int64(src.reg)
+		}
+		else if src.mode == ModeAddrPreDec and dst.mode == ModeAddrPreDec
+		{
+			opword |= 0x0008
+			opword |= (int64(dst.reg) << 9) | int64(src.reg)
+		}
+		else
+		{
+			ret new([]uint16), error("invalid operand combination for " + strings.ToUpper(mn.value))
+		}
+		ret [uint16(opword & 0xFFFF)], nil
+	}
+
+	fn assembleMul(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error("MUL requires 2 operands (<ea>, Dn)")
+		}
+		src = operands[0]
+		dst = operands[1]
+
+		if dst.mode != ModeData
+		{
+			ret new([]uint16), error("destination of MUL must be a data register")
+		}
+		if mn.size != Size.Word and mn.size != Size.Invalid
+		{
+			ret new([]uint16), error("MUL only supports word size (.w)")
+		}
+
+		opword:int64 = 0
+		if mn.value == "muls"
+		{
+			opword = int64(OPMULS)
+		}
+		else
+		{
+			opword = int64(OPMULU)
+		}
+		opword |= int64(dst.reg) << 9
+
+		eaBits, ext, err = self.encodeEA(src, mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword |= int64(eaBits)
+		words = [uint16(opword & 0xFFFF)]
+		for e = ext
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleDiv(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error("DIV requires 2 operands (<ea>, Dn)")
+		}
+		src = operands[0]
+		dst = operands[1]
+
+		if dst.mode != ModeData
+		{
+			ret new([]uint16), error("destination of DIV must be a data register")
+		}
+		if mn.size != Size.Word and mn.size != Size.Invalid
+		{
+			ret new([]uint16), error("DIV only supports word size (.w)")
+		}
+
+		opword:int64 = 0
+		if mn.value == "divs"
+		{
+			opword = int64(OPDIVS)
+		}
+		else
+		{
+			opword = int64(OPDIVU)
+		}
+		opword |= int64(dst.reg) << 9
+
+		eaBits, ext, err = self.encodeEA(src, mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword |= int64(eaBits)
+		words = [uint16(opword & 0xFFFF)]
+		for e = ext
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+}

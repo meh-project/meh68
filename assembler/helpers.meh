@@ -1,0 +1,161 @@
+@mod assembler
+@inc m68k
+@dot m68k
+
+fn applyCommonSize(opword:int64, size:Size) int64, error
+{
+	s = size
+	if s == Size.Invalid
+	{
+		s = Size.Word
+	}
+	if s == Size.Byte
+	{
+		ret opword | 0x0000, nil
+	}
+	if s == Size.Word
+	{
+		ret opword | 0x0040, nil
+	}
+	if s == Size.Long
+	{
+		ret opword | 0x0080, nil
+	}
+	ret 0, error("unsupported size for this instruction")
+}
+
+fn applyAddrSize(opword:int64, size:Size) int64, error
+{
+	s = size
+	if s == Size.Invalid
+	{
+		s = Size.Word
+	}
+	if s == Size.Word
+	{
+		ret opword | 0x00C0, nil
+	}
+	if s == Size.Long
+	{
+		ret opword | 0x01C0, nil
+	}
+	ret 0, error("unsupported size for this instruction")
+}
+
+fn reverseByte(b:int64) int64
+{
+	r:int64 = 0
+	v = b & 0xFF
+	for i = 0; i < 8; i += 1
+	{
+		r = (r << 1) | (v & 1)
+		v = v >> 1
+	}
+	ret r & 0xFF
+}
+
+fn reverseMovemMask(mask:uint16) uint16
+{
+	m = int64(mask)
+	d = reverseByte(m & 0xFF)
+	a = reverseByte((m >> 8) & 0xFF)
+	ret uint16((a << 8) | d)
+}
+
+extend class Assembler
+{
+	fn encodeEA(op:Operand, size:Size) uint16, []uint16, error
+	{
+		w:int64 = 0
+		exts:[]uint16 = new([]uint16)
+
+		if op.mode == ModeData
+		{
+			w = (int64(ModeData) << 3) | int64(op.reg)
+		}
+		else if op.mode == ModeAddr
+		{
+			w = (int64(ModeAddr) << 3) | int64(op.reg)
+		}
+		else if op.mode == ModeAddrInd
+		{
+			w = (int64(ModeAddrInd) << 3) | int64(op.reg)
+		}
+		else if op.mode == ModeAddrPostInc
+		{
+			w = (int64(ModeAddrPostInc) << 3) | int64(op.reg)
+		}
+		else if op.mode == ModeAddrPreDec
+		{
+			w = (int64(ModeAddrPreDec) << 3) | int64(op.reg)
+		}
+		else if op.mode == ModeAddrDisp
+		{
+			w = (int64(ModeAddrDisp) << 3) | int64(op.reg)
+			exts = op.extensionWords
+		}
+		else if op.mode == ModeAddrIndex
+		{
+			w = (int64(ModeAddrIndex) << 3) | int64(op.reg)
+			exts = op.extensionWords
+		}
+		else if op.mode == ModeOther
+		{
+			if op.reg == ModeAbsShort
+			{
+				w = (int64(ModeOther) << 3) | int64(ModeAbsShort)
+				exts = op.extensionWords
+			}
+			else if op.reg == ModeAbsLong
+			{
+				w = (int64(ModeOther) << 3) | int64(ModeAbsLong)
+				exts = op.extensionWords
+			}
+			else if op.reg == ModePCRelative
+			{
+				w = (int64(ModeOther) << 3) | int64(ModePCRelative)
+				exts = op.extensionWords
+			}
+			else if op.reg == RegPCIndex
+			{
+				w = (int64(ModeOther) << 3) | 3
+				exts = op.extensionWords
+			}
+			else if op.reg == ModeImmediate
+			{
+				w = (int64(ModeOther) << 3) | int64(ModeImmediate)
+				val, err = self.parseConstant(op.raw)
+				if err != nil
+				{
+					ret 0, new([]uint16), error("can't parse immediate value '" + op.raw + "': " + format("{}", err))
+				}
+				if size == Size.Byte
+				{
+					exts = [uint16(val & 0xFF)]
+				}
+				else if size == Size.Word
+				{
+					exts = [uint16(val & 0xFFFF)]
+				}
+				else if size == Size.Long
+				{
+					exts = [uint16((val >> 16) & 0xFFFF), uint16(val & 0xFFFF)]
+				}
+				else
+				{
+					exts = [uint16(val & 0xFFFF)]
+				}
+			}
+			else
+			{
+				ret 0, new([]uint16), error(format("invalid ModeOther subtype: {}", op.reg))
+			}
+		}
+		else
+		{
+			ret 0, new([]uint16), error(format("unsupported addressing mode: {}", op.mode))
+		}
+
+		ret uint16(w & 0xFFFF), exts, nil
+	}
+}

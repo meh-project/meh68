@@ -1,0 +1,60 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+fn assembleTrapv(operands:[]Operand) []uint16, error
+{
+	if len(operands) != 0
+	{
+		ret new([]uint16), error("TRAPV takes no operands")
+	}
+	ret [OPTRAPV], nil
+}
+
+extend class Assembler
+{
+	fn assembleTrap(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		v = strings.ToLower(mn.value)
+		if v == "trap"
+		{
+			rw, re = self.assembleTrapImmediate(operands)
+			ret rw, re
+		}
+		if v == "trapv"
+		{
+			rw, re = assembleTrapv(operands)
+			ret rw, re
+		}
+		ret new([]uint16), error("unknown trap instruction: " + mn.value)
+	}
+
+	fn assembleTrapImmediate(operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 1
+		{
+			ret new([]uint16), error("TRAP requires 1 operand (an immediate vector number)")
+		}
+
+		src = operands[0]
+		if !operandIsImmediate(src)
+		{
+			ret new([]uint16), error("TRAP vector must be immediate (e.g., TRAP #3)")
+		}
+
+		val, err = self.parseConstant(src.raw)
+		if err != nil
+		{
+			ret new([]uint16), error("invalid TRAP vector: " + format("{}", err))
+		}
+		if val < 0 or val > 15
+		{
+			ret new([]uint16), error(format("TRAP vector must be between 0 and 15 (got {})", val))
+		}
+
+		opword:int64 = int64(OPTRAP) | val
+		ret [uint16(opword & 0xFFFF)], nil
+	}
+}

@@ -1,0 +1,194 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+fn parseRegIndex(reg:string) int64, error
+{
+	r = strings.ToLower(strings.Trim(reg))
+	if r == "sp"
+	{
+		ret 15, nil
+	}
+	if len(r) < 2
+	{
+		ret 0, error("invalid register name: " + reg)
+	}
+
+	num, ok = parseRadix(strings.Substring(r, (1), len(r) - (1)), 10)
+	if !ok or num < 0 or num > 7
+	{
+		ret 0, error("invalid register number: " + reg)
+	}
+
+	if r[0] == byte('d')
+	{
+		ret num, nil
+	}
+	if r[0] == byte('a')
+	{
+		ret num + 8, nil
+	}
+	ret 0, error("invalid register type: " + reg)
+}
+
+fn parseMovemList(list:string) uint16, error
+{
+	mask:int64 = 0
+	parts = strings.Split(list, "/")
+
+	for p = parts
+	{
+		p = strings.Trim(strings.ToLower(p))
+		if p == ""
+		{
+			continue
+		}
+
+		if strings.Contains(p, "-")
+		{
+			rng = strings.Split(p, "-")
+			if len(rng) != 2
+			{
+				ret 0, error("invalid MOVEM range: " + p)
+			}
+
+			if (rng[0][0] == byte('d') and rng[1][0] == byte('a')) or
+				(rng[0][0] == byte('a') and rng[1][0] == byte('d'))
+			{
+				ret 0, error("MOVEM range cannot cross Dn/An groups: " + p)
+			}
+
+			start, err1 = parseRegIndex(rng[0])
+			end, err2 = parseRegIndex(rng[1])
+			if err1 != nil or err2 != nil
+			{
+				ret 0, error("invalid MOVEM range: " + p)
+			}
+			if start > end
+			{
+				tmp = start
+				start = end
+				end = tmp
+			}
+			for i = start; i <= end; i += 1
+			{
+				mask |= 1 << i
+			}
+		}
+		else
+		{
+			idx, err = parseRegIndex(p)
+			if err != nil
+			{
+				ret 0, error("invalid MOVEM register: " + p)
+			}
+			mask |= 1 << idx
+		}
+	}
+
+	ret uint16(mask & 0xFFFF), nil
+}
+
+extend class Assembler
+{
+	fn assembleMovem(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error("MOVEM requires 2 operands")
+		}
+
+		src = operands[0]
+		dst = operands[1]
+		sz = mn.size
+		if sz == Size.Invalid
+		{
+			sz = Size.Word
+		}
+		if sz != Size.Word and sz != Size.Long
+		{
+			ret new([]uint16), error("MOVEM only supports .W or .L sizes")
+		}
+
+		if strings.Contains(src.raw, "/") or strings.Contains(src.raw, "-")
+		{
+			rw, re = self.assembleMovemStore(src, dst, sz)
+			ret rw, re
+		}
+
+		if strings.Contains(dst.raw, "/") or strings.Contains(dst.raw, "-")
+		{
+			rw, re = self.assembleMovemLoad(src, dst, sz)
+			ret rw, re
+		}
+
+		ret new([]uint16), error("invalid MOVEM syntax: must include register list")
+	}
+
+	fn assembleMovemStore(src:Operand, dst:Operand, sz:Size) []uint16, error
+	{
+		regmask, err = parseMovemList(src.raw)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		opword:int64 = int64(OPMOVEM)
+		if sz == Size.Long
+		{
+			opword |= 0x0040
+		}
+
+		dstEA, dstExt, err2 = self.encodeEA(dst, sz)
+		if err2 != nil
+		{
+			ret new([]uint16), err2
+		}
+		opword |= int64(dstEA)
+
+		if dst.mode == ModeAddrPreDec
+		{
+			regmask = reverseMovemMask(regmask)
+		}
+
+		words = [uint16(opword & 0xFFFF), regmask]
+		for e = dstExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleMovemLoad(src:Operand, dst:Operand, sz:Size) []uint16, error
+	{
+		regmask, err = parseMovemList(dst.raw)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		opword:int64 = int64(OPMOVEM)
+		if sz == Size.Long
+		{
+			opword |= 0x0040
+		}
+
+		srcEA, srcExt, err2 = self.encodeEA(src, sz)
+		if err2 != nil
+		{
+			ret new([]uint16), err2
+		}
+
+		opword |= 0x0400
+		opword |= int64(srcEA)
+
+		words = [uint16(opword & 0xFFFF), regmask]
+		for e = srcExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+}

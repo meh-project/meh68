@@ -1,0 +1,78 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+extend class Assembler
+{
+	fn assembleAddressMode(mn:Mnemonic, operands:[]Operand, pc:int64) []uint16, error
+	{
+		v = strings.ToLower(mn.value)
+		if v == "lea"
+		{
+			rw, re = self.assembleLea(operands)
+			ret rw, re
+		}
+		if v == "pea"
+		{
+			rw, re = self.assemblePea(operands)
+			ret rw, re
+		}
+		ret new([]uint16), error("unknown address mode instruction: " + mn.value)
+	}
+
+	fn assembleLea(operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error("LEA requires 2 operands")
+		}
+		src = operands[0]
+		dst = operands[1]
+
+		if dst.mode != ModeAddr
+		{
+			ret new([]uint16), error("destination of LEA must be an address register")
+		}
+
+		opword:int64 = int64(OPLEA)
+		opword |= int64(dst.reg) << 9
+
+		eaBits, eaExt, err = self.encodeEA(src, Size.Long)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword |= int64(eaBits)
+		words = [uint16(opword & 0xFFFF)]
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assemblePea(operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 1
+		{
+			ret new([]uint16), error("PEA requires 1 operand")
+		}
+		src = operands[0]
+		opword:int64 = int64(OPPEA)
+
+		eaBits, eaExt, err = self.encodeEA(src, Size.Long)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword |= int64(eaBits)
+		words = [uint16(opword & 0xFFFF)]
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+}

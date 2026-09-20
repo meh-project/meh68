@@ -1,0 +1,242 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+fn shiftRotateType(name:string) int64
+{
+	if name == "asr"
+	{
+		ret 0x0000
+	}
+	if name == "asl"
+	{
+		ret 0x0100
+	}
+	if name == "lsr"
+	{
+		ret 0x0008
+	}
+	if name == "lsl"
+	{
+		ret 0x0108
+	}
+	if name == "ror"
+	{
+		ret 0x0018
+	}
+	if name == "rol"
+	{
+		ret 0x0118
+	}
+	if name == "roxr"
+	{
+		ret 0x0010
+	}
+	if name == "roxl"
+	{
+		ret 0x0110
+	}
+	ret 0
+}
+
+extend class Assembler
+{
+	fn assembleBitwise(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		v = strings.ToLower(mn.value)
+		if v == "asl" or v == "asr" or v == "lsl" or v == "lsr" or v == "rol" or v == "ror"
+		{
+			rw, re = self.assembleShiftRotate(mn, operands)
+			ret rw, re
+		}
+		if v == "btst" or v == "bset" or v == "bclr" or v == "bchg"
+		{
+			rw, re = self.assembleBitManipulation(mn, operands)
+			ret rw, re
+		}
+		ret new([]uint16), error("unknown bitwise instruction: " + mn.value)
+	}
+
+	fn assembleShiftRotate(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		opword:int64 = int64(OPShiftRotateBase)
+		mnLower = strings.ToLower(mn.value)
+		opword |= shiftRotateType(mnLower)
+
+		if len(operands) == 1
+		{
+			if mn.size != Size.Word and mn.size != Size.Invalid
+			{
+				ret new([]uint16), error(mn.value + " on memory must be word-sized")
+			}
+			opword |= 0x00C0
+			dst = operands[0]
+
+			eaBits, ext, err = self.encodeEA(dst, Size.Word)
+			if err != nil
+			{
+				ret new([]uint16), err
+			}
+			opword |= int64(eaBits)
+			words = [uint16(opword & 0xFFFF)]
+			for e = ext
+			{
+				words.append(e)
+			}
+			ret words, nil
+		}
+
+		if len(operands) == 2
+		{
+			src = operands[0]
+			dst = operands[1]
+			if dst.mode != ModeData
+			{
+				ret new([]uint16), error("destination of " + mn.value + " must be a data register")
+			}
+
+			opword |= int64(dst.reg)
+			opword, err = applyCommonSize(opword, mn.size)
+			if err != nil
+			{
+				ret new([]uint16), err
+			}
+
+			if operandIsImmediate(src)
+			{
+				count, cerr = self.parseConstant(src.raw)
+				if cerr != nil
+				{
+					ret new([]uint16), cerr
+				}
+				if count < 1 or count > 8
+				{
+					ret new([]uint16), error("immediate shift/rotate count must be between 1 and 8")
+				}
+				opword |= (count % 8) << 9
+			}
+			else if src.mode == ModeData
+			{
+				opword |= 0x0020
+				opword |= int64(src.reg) << 9
+			}
+			else
+			{
+				ret new([]uint16), error("source of " + mn.value + " must be data register or immediate")
+			}
+
+			ret [uint16(opword & 0xFFFF)], nil
+		}
+
+		ret new([]uint16), error(mn.value + " requires 1 or 2 operands")
+	}
+
+	fn assembleBitManipulation(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error(mn.value + " requires 2 operands")
+		}
+
+		src = operands[0]
+		dst = operands[1]
+		mnLower = strings.ToLower(mn.value)
+
+		eaSize = Size.Byte
+		bitModulo:int64 = 8
+		if dst.mode == ModeData
+		{
+			eaSize = Size.Long
+			bitModulo = 32
+		}
+
+		if operandIsImmediate(src)
+		{
+			val, err = self.parseConstant(src.raw)
+			if err != nil
+			{
+				ret new([]uint16), err
+			}
+
+			opword:int64 = 0x0800
+			if mnLower == "bchg"
+			{
+				opword = 0x0840
+			}
+			else if mnLower == "bclr"
+			{
+				opword = 0x0880
+			}
+			else if mnLower == "bset"
+			{
+				opword = 0x08C0
+			}
+
+			eaBits, eaExt, err2 = self.encodeEA(dst, eaSize)
+			if err2 != nil
+			{
+				ret new([]uint16), err2
+			}
+			opword |= int64(eaBits)
+
+			bitNum = val & (bitModulo - 1)
+			ext = [uint16(bitNum & 0x00FF)]
+
+			words = [uint16(opword & 0xFFFF)]
+			for e = ext
+			{
+				words.append(e)
+			}
+			for e = eaExt
+			{
+				words.append(e)
+			}
+			ret words, nil
+		}
+
+		if src.mode != ModeData
+		{
+			ret new([]uint16), error("source of " + mn.value + " must be data register or immediate")
+		}
+
+		opword:int64 = int64(OPBitManipulationBase)
+		opword |= int64(src.reg) << 9
+
+		eaBits, eaExt, err = self.encodeEA(dst, eaSize)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword |= int64(eaBits)
+
+		if mnLower == "btst"
+		{
+			opword |= 0x0000
+		}
+		else if mnLower == "bchg"
+		{
+			opword |= 0x0040
+		}
+		else if mnLower == "bclr"
+		{
+			opword |= 0x0080
+		}
+		else if mnLower == "bset"
+		{
+			opword |= 0x00C0
+		}
+		else
+		{
+			ret new([]uint16), error("invalid bit operation: " + mn.value)
+		}
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+}

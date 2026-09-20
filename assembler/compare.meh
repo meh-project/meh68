@@ -1,0 +1,215 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+extend class Assembler
+{
+	fn assembleCompare(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		v = strings.ToLower(mn.value)
+		if v == "cmp" or v == "cmpa" or v == "cmpi"
+		{
+			rw, re = self.assembleCmpFamily(mn, operands)
+			ret rw, re
+		}
+		if v == "tst"
+		{
+			rw, re = self.assembleTst(mn, operands)
+			ret rw, re
+		}
+		if v == "chk"
+		{
+			rw, re = self.assembleChk(operands)
+			ret rw, re
+		}
+		ret new([]uint16), error("unknown compare instruction: " + mn.value)
+	}
+
+	fn assembleCmpFamily(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		name = strings.ToLower(mn.value)
+		if len(operands) != 2
+		{
+			ret new([]uint16), error(strings.ToUpper(name) + " requires 2 operands")
+		}
+		src = operands[0]
+		dst = operands[1]
+
+		if name == "cmp"
+		{
+			rw, re = self.assembleCmp(mn, src, dst)
+			ret rw, re
+		}
+		if name == "cmpa"
+		{
+			rw, re = self.assembleCmpa(mn, src, dst)
+			ret rw, re
+		}
+		if name == "cmpi"
+		{
+			rw, re = self.assembleCmpi(mn, src, dst)
+			ret rw, re
+		}
+		ret new([]uint16), error("unhandled compare type: " + name)
+	}
+
+	fn assembleCmp(mn:Mnemonic, src:Operand, dst:Operand) []uint16, error
+	{
+		if dst.mode != ModeData
+		{
+			ret new([]uint16), error("CMP destination must be a data register")
+		}
+
+		opword, err = applyCommonSize(int64(OPCMP), mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		opword |= int64(dst.reg) << 9
+
+		eaBits, ext, err2 = self.encodeEA(src, mn.size)
+		if err2 != nil
+		{
+			ret new([]uint16), err2
+		}
+		opword |= int64(eaBits)
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = ext
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleCmpa(mn:Mnemonic, src:Operand, dst:Operand) []uint16, error
+	{
+		if dst.mode != ModeAddr
+		{
+			ret new([]uint16), error("CMPA destination must be an address register")
+		}
+
+		opword, err = applyAddrSize(int64(OPCMPA), mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		opword |= int64(dst.reg) << 9
+
+		eaBits, ext, err2 = self.encodeEA(src, mn.size)
+		if err2 != nil
+		{
+			ret new([]uint16), err2
+		}
+		opword |= int64(eaBits)
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = ext
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleCmpi(mn:Mnemonic, src:Operand, dst:Operand) []uint16, error
+	{
+		if !operandIsImmediate(src)
+		{
+			ret new([]uint16), error("CMPI source must be immediate")
+		}
+
+		opword, err = applyCommonSize(int64(OPCMPI), mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		eaBits, eaExt, err2 = self.encodeEA(dst, mn.size)
+		if err2 != nil
+		{
+			ret new([]uint16), err2
+		}
+		opword |= int64(eaBits)
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = src.extensionWords
+		{
+			words.append(e)
+		}
+		for e = eaExt
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleTst(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 1
+		{
+			ret new([]uint16), error("TST requires 1 operand")
+		}
+		op = operands[0]
+
+		if op.mode == ModeAddr
+		{
+			ret new([]uint16), error("TST cannot test an address register directly")
+		}
+
+		opword, err = applyCommonSize(int64(OPTST), mn.size)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+
+		eaBits, ext, err2 = self.encodeEA(op, mn.size)
+		if err2 != nil
+		{
+			ret new([]uint16), err2
+		}
+		opword |= int64(eaBits)
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = ext
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+
+	fn assembleChk(operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2
+		{
+			ret new([]uint16), error("CHK requires 2 operands (<ea>,Dn)")
+		}
+		src = operands[0]
+		dst = operands[1]
+
+		if dst.mode != ModeData
+		{
+			ret new([]uint16), error("CHK destination must be a data register")
+		}
+
+		opword:int64 = int64(OPCHK)
+		opword |= int64(dst.reg) << 9
+
+		eaBits, ext, err = self.encodeEA(src, Size.Word)
+		if err != nil
+		{
+			ret new([]uint16), err
+		}
+		opword |= int64(eaBits)
+
+		words = [uint16(opword & 0xFFFF)]
+		for e = ext
+		{
+			words.append(e)
+		}
+		ret words, nil
+	}
+}
