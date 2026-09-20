@@ -1,0 +1,10 @@
+/meh68
+/*.tar.gz
+/*.zip
+/*.pkg
+*.ll
+*.o
+*.a
+*.so
+*.dylib
+*.dSYM/
