@@ -1,0 +1,247 @@
+@mod m68k
+
+const OPAND:uint16 = 0xC000
+const OPOR:uint16 = 0x8000
+const OPEOR:uint16 = 0xB100
+const OPANDI:uint16 = 0x0200
+const OPORI:uint16 = 0x0000
+const OPEORI:uint16 = 0x0A00
+const OPANDItoCCR:uint16 = 0x023C
+const OPORItoCCR:uint16 = 0x003C
+const OPEORItoCCR:uint16 = 0x0A3C
+const OPANDItoSR:uint16 = 0x027C
+const OPORItoSR:uint16 = 0x007C
+const OPEORItoSR:uint16 = 0x0A7C
+const OPNOT:uint16 = 0x4600
+const OPCLR:uint16 = 0x4200
+const OPTST:uint16 = 0x4A00
+const OPNEG:uint16 = 0x4400
+const OPNEGX:uint16 = 0x4000
+const OPNBCD:uint16 = 0x4800
+const OPEXT:uint16 = 0x4800
+const OPSWAP:uint16 = 0x4840
+const OPBCHG:uint16 = 0x0840
+const OPBCLR:uint16 = 0x0880
+const OPBSET:uint16 = 0x08C0
+const OPBTST:uint16 = 0x0800
+const OPBitManipulationBase:uint16 = 0x0100
+
+const OPADD:uint16 = 0xD000
+const OPADDQ:uint16 = 0x5000
+const OPADDA:uint16 = 0xD000
+const OPADDI:uint16 = 0x0600
+const OPADDX:uint16 = 0xD100
+const OPSUB:uint16 = 0x9000
+const OPSUBQ:uint16 = 0x5100
+const OPSUBA:uint16 = 0x9000
+const OPSUBI:uint16 = 0x0400
+const OPSUBX:uint16 = 0x9100
+const OPMULS:uint16 = 0xC1C0
+const OPMULU:uint16 = 0xC0C0
+const OPDIVS:uint16 = 0x81C0
+const OPDIVU:uint16 = 0x80C0
+
+const OPCMP:uint16 = 0xB000
+const OPCMPI:uint16 = 0x0C00
+const OPCMPA:uint16 = 0xB000
+const OPCHK:uint16 = 0x4180
+
+const OPShiftRotateBase:uint16 = 0xE000
+const OPASR:uint16 = 0xE000
+const OPASL:uint16 = 0x100
+const OPLSR:uint16 = 0xE008
+const OPLSL:uint16 = 0xE108
+const OPROR:uint16 = 0xE018
+const OPROL:uint16 = 0xE118
+const OPROXR:uint16 = 0xE020
+const OPROXL:uint16 = 0xE120
+
+const OPMOVE:uint16 = 0x0000
+const OPMOVEA:uint16 = 0x0040
+const OPMOVEQ:uint16 = 0x7000
+const OPMOVEM:uint16 = 0x4880
+const OPMOVEP:uint16 = 0x0008
+const OPMOVEFromSR:uint16 = 0x40C0
+const OPMOVEToSR:uint16 = 0x46C0
+const OPMOVEToCCR:uint16 = 0x44C0
+const OPMOVEFromCCR:uint16 = 0x42C0
+const OPMOVEFromUSP:uint16 = 0x4E68
+const OPMOVEToUSP:uint16 = 0x4E60
+
+const OPPEA:uint16 = 0x4840
+const OPLEA:uint16 = 0x41C0
+const OPLINK:uint16 = 0x4E50
+const OPUNLK:uint16 = 0x4E58
+
+const OPTRAP:uint16 = 0x4E40
+const OPTRAPV:uint16 = 0x4E76
+const OPRTE:uint16 = 0x4E73
+const OPSTOP:uint16 = 0x4E72
+const OPRESET:uint16 = 0x4E70
+const OPNOP:uint16 = 0x4E71
+const OPILLEGAL:uint16 = 0x4AFC
+const OPRTS:uint16 = 0x4E75
+const OPRTR:uint16 = 0x4E77
+const OPTAS:uint16 = 0x4AC0
+const OPEXG:uint16 = 0xC100
+
+const OPScc:uint16 = 0x50C0
+const OPDBcc:uint16 = 0x50C8
+
+const OPBRA:uint16 = 0x6000
+const OPBSR:uint16 = 0x6100
+const OPBHI:uint16 = 0x6200
+const OPBLS:uint16 = 0x6300
+const OPBCC:uint16 = 0x6400
+const OPBCS:uint16 = 0x6500
+const OPBNE:uint16 = 0x6600
+const OPBEQ:uint16 = 0x6700
+const OPBVC:uint16 = 0x6800
+const OPBVS:uint16 = 0x6900
+const OPBPL:uint16 = 0x6A00
+const OPBMI:uint16 = 0x6B00
+const OPBGE:uint16 = 0x6C00
+const OPBLT:uint16 = 0x6D00
+const OPBGT:uint16 = 0x6E00
+const OPBLE:uint16 = 0x6F00
+
+const OPJMP:uint16 = 0x4EC0
+const OPJSR:uint16 = 0x4E80
+
+fn BranchOpcode(name:string) uint16, bool
+{
+	if name == "bra"
+	{
+		ret OPBRA, true
+	}
+	if name == "bsr"
+	{
+		ret OPBSR, true
+	}
+	if name == "bhi"
+	{
+		ret OPBHI, true
+	}
+	if name == "bls"
+	{
+		ret OPBLS, true
+	}
+	if name == "bcc"
+	{
+		ret OPBCC, true
+	}
+	if name == "bcs"
+	{
+		ret OPBCS, true
+	}
+	if name == "bne"
+	{
+		ret OPBNE, true
+	}
+	if name == "beq"
+	{
+		ret OPBEQ, true
+	}
+	if name == "bvc"
+	{
+		ret OPBVC, true
+	}
+	if name == "bvs"
+	{
+		ret OPBVS, true
+	}
+	if name == "bpl"
+	{
+		ret OPBPL, true
+	}
+	if name == "bmi"
+	{
+		ret OPBMI, true
+	}
+	if name == "bge"
+	{
+		ret OPBGE, true
+	}
+	if name == "blt"
+	{
+		ret OPBLT, true
+	}
+	if name == "bgt"
+	{
+		ret OPBGT, true
+	}
+	if name == "ble"
+	{
+		ret OPBLE, true
+	}
+	ret 0, false
+}
+
+fn ConditionCode(name:string) uint16, bool
+{
+	if name == "t"
+	{
+		ret 0x0, true
+	}
+	if name == "f"
+	{
+		ret 0x1, true
+	}
+	if name == "hi"
+	{
+		ret 0x2, true
+	}
+	if name == "ls"
+	{
+		ret 0x3, true
+	}
+	if name == "cc"
+	{
+		ret 0x4, true
+	}
+	if name == "cs"
+	{
+		ret 0x5, true
+	}
+	if name == "ne"
+	{
+		ret 0x6, true
+	}
+	if name == "eq"
+	{
+		ret 0x7, true
+	}
+	if name == "vc"
+	{
+		ret 0x8, true
+	}
+	if name == "vs"
+	{
+		ret 0x9, true
+	}
+	if name == "pl"
+	{
+		ret 0xA, true
+	}
+	if name == "mi"
+	{
+		ret 0xB, true
+	}
+	if name == "ge"
+	{
+		ret 0xC, true
+	}
+	if name == "lt"
+	{
+		ret 0xD, true
+	}
+	if name == "gt"
+	{
+		ret 0xE, true
+	}
+	if name == "le"
+	{
+		ret 0xF, true
+	}
+	ret 0, false
+}

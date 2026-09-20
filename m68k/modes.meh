@@ -1,0 +1,39 @@
+@mod m68k
+
+const ModeData:uint16 = 0
+const ModeAddr:uint16 = 1
+const ModeAddrInd:uint16 = 2
+const ModeAddrPostInc:uint16 = 3
+const ModeAddrPreDec:uint16 = 4
+const ModeAddrDisp:uint16 = 5
+const ModeAddrIndex:uint16 = 6
+const ModeOther:uint16 = 7
+
+const RegAbsShort:uint16 = 0
+const RegAbsLong:uint16 = 1
+const RegPCDisp:uint16 = 2
+const RegPCIndex:uint16 = 3
+const RegImmediate:uint16 = 4
+
+const ModeAbsShort:uint16 = 0
+const ModeAbsLong:uint16 = 1
+const ModePCRelative:uint16 = 2
+const ModeImmediate:uint16 = 4
+
+const D0:int64 = 0
+const D1:int64 = 1
+const D2:int64 = 2
+const D3:int64 = 3
+const D4:int64 = 4
+const D5:int64 = 5
+const D6:int64 = 6
+const D7:int64 = 7
+
+const A0:int64 = 0
+const A1:int64 = 1
+const A2:int64 = 2
+const A3:int64 = 3
+const A4:int64 = 4
+const A5:int64 = 5
+const A6:int64 = 6
+const A7:int64 = 7

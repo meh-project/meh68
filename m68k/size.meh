@@ -1,0 +1,22 @@
+@mod m68k
+
+enum Size
+{
+	Invalid
+	Byte
+	Word
+	Long
+	Short
+}
+
+fn SizeBytes(s:Size) int64
+{
+	match s
+	{
+		case Size.Byte: ret 1
+		case Size.Word: ret 2
+		case Size.Long: ret 4
+		case Size.Short: ret 2
+	}
+	ret 0
+}

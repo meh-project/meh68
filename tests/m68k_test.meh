@@ -1,0 +1,50 @@
+@mod tests
+@inc test
+@testinc m68k
+
+fn testSizeBytes(t:test.Tester)
+{
+	t.equal(m68k.SizeBytes(m68k.Size.Invalid), 0, "invalid size is zero bytes")
+	t.equal(m68k.SizeBytes(m68k.Size.Byte), 1, "byte is one")
+	t.equal(m68k.SizeBytes(m68k.Size.Word), 2, "word is two")
+	t.equal(m68k.SizeBytes(m68k.Size.Long), 4, "long is four")
+	t.equal(m68k.SizeBytes(m68k.Size.Short), 2, "short is two")
+}
+
+fn testBranchOpcode(t:test.Tester)
+{
+	op, ok = m68k.BranchOpcode("bra")
+	t.expect(ok, "bra is known")
+	t.equal(int64(op), 0x6000, "bra opcode")
+	op, ok = m68k.BranchOpcode("ble")
+	t.expect(ok, "ble is known")
+	t.equal(int64(op), 0x6F00, "ble opcode")
+	_, ok = m68k.BranchOpcode("nope")
+	t.expect(!ok, "unknown branch")
+}
+
+fn testConditionCode(t:test.Tester)
+{
+	cc, ok = m68k.ConditionCode("eq")
+	t.expect(ok, "eq is known")
+	t.equal(int64(cc), 0x7, "eq code")
+	_, ok = m68k.ConditionCode("nope")
+	t.expect(!ok, "unknown condition")
+}
+
+fn testBytes(t:test.Tester)
+{
+	code:[]byte = [0x12, 0x34, 0x56, 0x78]
+	t.equal(int64(m68k.ReadU16(code, 0)), 0x1234, "read u16")
+	t.equal(int64(m68k.ReadU16(code, 2)), 0x5678, "read u16 at offset")
+	t.equal(int64(m68k.ReadU32(code, 0)), 0x12345678, "read u32")
+	t.equal(int64(m68k.ReadU16(code, 3)), 0, "read u16 past end")
+
+	words:[]uint16 = [0x1234, 0xABCD]
+	out = m68k.WordsToBytes(words)
+	t.equal(int64(len(out)), 4, "four bytes")
+	t.equal(int64(out[0]), 0x12, "big-endian byte 0")
+	t.equal(int64(out[1]), 0x34, "big-endian byte 1")
+	t.equal(int64(out[2]), 0xAB, "big-endian byte 2")
+	t.equal(int64(out[3]), 0xCD, "big-endian byte 3")
+}
