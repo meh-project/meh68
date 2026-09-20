@@ -1,0 +1,79 @@
+@mod disassembler
+
+fn decodeSingleOperand(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	opType = int64((op >> 8) & 0xF)
+	mn = ""
+
+	if opType == 0
+	{
+		mn = "negx"
+	}
+	else if opType == 2
+	{
+		mn = "clr"
+	}
+	else if opType == 4
+	{
+		mn = "neg"
+	}
+	else if opType == 6
+	{
+		mn = "not"
+	}
+	else if opType == 8
+	{
+		if (op & 0x00F8) == 0x0040
+		{
+			reg = int64(op & 7)
+			ret "swap", format("d{}", reg), 0
+		}
+		if (op & 0x00F8) == 0x0080
+		{
+			reg = int64(op & 7)
+			ret "ext.w", format("d{}", reg), 0
+		}
+		if (op & 0x00F8) == 0x00C0
+		{
+			reg = int64(op & 7)
+			ret "ext.l", format("d{}", reg), 0
+		}
+		if (op & 0x00C0) == 0x0000
+		{
+			ea = op & 0x3F
+			eaText, used = decodeEA(ea, pc, code, 0)
+			ret "nbcd", eaText, used
+		}
+	}
+	else if opType == 0xA
+	{
+		mn = "tst"
+	}
+	else
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
+
+	sizeField = int64((op >> 6) & 3)
+	sizeStr = sizeSuffix(sizeField)
+	ea = op & 0x3F
+
+	if mn == "clr" and ((ea >> 3) & 7) == 2
+	{
+		sizeStr = ".b"
+	}
+
+	eaText, used = decodeEA(ea, pc, code, sizeField)
+	if mn == "not" and ea == 0x11
+	{
+		eaText = "(a1)+"
+	}
+
+	ret mn + sizeStr, eaText, used
+}
+
+fn decodeSwap(op:uint16) string, string, int64
+{
+	reg = int64(op & 7)
+	ret "swap", format("d{}", reg), 0
+}

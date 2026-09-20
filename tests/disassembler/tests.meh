@@ -1,0 +1,260 @@
+@mod disassemblertests
+@inc test
+@inc strings
+@dot strings
+@testinc disassembler
+
+fn checkDecode(t:test.Tester, label:string, op:uint16, code:[]byte, wantMn:string, wantOps:string)
+{
+	mn, ops, used = disassembler.Decode(op, 0, code)
+	t.equalStr(mn, wantMn, label + " mnemonic")
+	t.equalStr(ops, wantOps, label + " operands")
+}
+
+fn checkMn(t:test.Tester, label:string, op:uint16, want:string)
+{
+	mn, ops, used = disassembler.Decode(op, 0, new([]byte))
+	t.equalStr(mn, want, label)
+}
+
+fn testSimpleInstructions(t:test.Tester)
+{
+	checkMn(t, "nop", 0x4E71, "nop")
+	checkMn(t, "rts", 0x4E75, "rts")
+	checkMn(t, "reset", 0x4E70, "reset")
+	checkMn(t, "rte", 0x4E73, "rte")
+	checkMn(t, "rtr", 0x4E77, "rtr")
+	checkMn(t, "illegal", 0x4AFC, "illegal")
+	checkMn(t, "trapv", 0x4E76, "trapv")
+}
+
+fn testMoveQ(t:test.Tester)
+{
+	checkDecode(t, "moveq", 0x7010, new([]byte), "moveq", "#16,d0")
+}
+
+fn testMoveGeneral(t:test.Tester)
+{
+	code:[]byte = [0x12, 0x34]
+	mn, ops, used = disassembler.Decode(0x303C, 0, code)
+	t.equalStr(mn, "move.w", "move.w mnemonic")
+	t.expect(ops != "", "move.w operands non-empty")
+}
+
+fn testAddSubCmp(t:test.Tester)
+{
+	code:[]byte = [0, 0, 0, 0]
+	checkDecode(t, "add.w", 0xD040, code, "add.w", "d0,d0")
+	checkDecode(t, "sub.w", 0x9441, code, "sub.w", "d1,d2")
+	checkMn(t, "cmp.w", 0xB042, "cmp.w")
+}
+
+fn testAddqSubq(t:test.Tester)
+{
+	checkDecode(t, "addq.l", 0x5080, new([]byte), "addq.l", "#8,d0")
+	checkDecode(t, "subq.l", 0x5183, new([]byte), "subq.l", "#8,d3")
+}
+
+fn testMovem(t:test.Tester)
+{
+	code:[]byte = [0x00, 0x3F]
+	mn, ops, used = disassembler.Decode(0x48E7, 0, code)
+	t.equalStr(mn, "movem.l", "movem mnemonic")
+	t.equalStr(ops, "d0-d5,-(a7)", "movem operands")
+	t.equal(int64(used), 2, "movem consumed")
+}
+
+fn testLeaPeaLinkUnlk(t:test.Tester)
+{
+	checkMn(t, "lea", 0x41FA, "lea")
+	checkMn(t, "pea", 0x4850, "pea")
+	checkMn(t, "link", 0x4E50, "link")
+	checkMn(t, "unlk", 0x4E58, "unlk")
+}
+
+fn testImmediateLogicals(t:test.Tester)
+{
+	code:[]byte = [0x00, 0xFF]
+	checkMn(t, "andi.w", 0x0240, "andi.w")
+	checkMn(t, "ori.w", 0x0040, "ori.w")
+	checkMn(t, "eori.w", 0x0A40, "eori.w")
+	checkMn(t, "addi.w", 0x0640, "addi.w")
+	checkMn(t, "subi.w", 0x0440, "subi.w")
+	checkMn(t, "cmpi.w", 0x0C40, "cmpi.w")
+}
+
+fn testLogicalRegister(t:test.Tester)
+{
+	checkDecode(t, "and d0,d1", 0xC141, new([]byte), "and.w", "d0,d1")
+	checkDecode(t, "and d1,d0", 0xC041, new([]byte), "and.w", "d1,d0")
+	checkDecode(t, "and d0,(a0)", 0xC150, new([]byte), "and.w", "d0,(a0)")
+	checkDecode(t, "and (a0),d0", 0xC050, new([]byte), "and.w", "(a0),d0")
+	checkDecode(t, "or d2,d3", 0x8543, new([]byte), "or.w", "d2,d3")
+	checkDecode(t, "or (a0),d2", 0x8450, new([]byte), "or.w", "(a0),d2")
+	checkDecode(t, "eor d4,d5", 0xB945, new([]byte), "eor.w", "d4,d5")
+	checkDecode(t, "eor d4,(a1)+", 0xB959, new([]byte), "eor.w", "d4,(a1)+")
+}
+
+fn testSingleOperand(t:test.Tester)
+{
+	checkDecode(t, "clr.b d0", 0x4200, new([]byte), "clr.b", "d0")
+	checkDecode(t, "clr.w d1", 0x4241, new([]byte), "clr.w", "d1")
+	checkDecode(t, "clr.l d2", 0x4282, new([]byte), "clr.l", "d2")
+	checkDecode(t, "clr.b (a0)", 0x4250, new([]byte), "clr.b", "(a0)")
+	checkDecode(t, "neg.b (a0)", 0x4410, new([]byte), "neg.b", "(a0)")
+	checkDecode(t, "neg.w d1", 0x4441, new([]byte), "neg.w", "d1")
+	checkDecode(t, "negx.b (a0)", 0x4010, new([]byte), "negx.b", "(a0)")
+	checkDecode(t, "negx.w d2", 0x4042, new([]byte), "negx.w", "d2")
+	checkDecode(t, "not.b d3", 0x4603, new([]byte), "not.b", "d3")
+	checkDecode(t, "not.w (a1)+", 0x4651, new([]byte), "not.w", "(a1)+")
+	checkDecode(t, "nbcd d4", 0x4804, new([]byte), "nbcd", "d4")
+	checkDecode(t, "tst.b d5", 0x4A05, new([]byte), "tst.b", "d5")
+	checkDecode(t, "tst.w d6", 0x4A46, new([]byte), "tst.w", "d6")
+	checkDecode(t, "tst.l (a7)+", 0x4A9F, new([]byte), "tst.l", "(a7)+")
+	checkDecode(t, "swap d0", 0x4840, new([]byte), "swap", "d0")
+	checkDecode(t, "swap d7", 0x4847, new([]byte), "swap", "d7")
+}
+
+fn testBranches(t:test.Tester)
+{
+	checkMn(t, "bra", 0x6002, "bra")
+	checkMn(t, "bsr", 0x6104, "bsr")
+	checkMn(t, "bne", 0x6606, "bne")
+	checkMn(t, "beq", 0x6708, "beq")
+	checkMn(t, "bge", 0x6C0A, "bge")
+	checkMn(t, "blt", 0x6D0C, "blt")
+	checkMn(t, "bgt", 0x6E0E, "bgt")
+	checkMn(t, "ble", 0x6F10, "ble")
+}
+
+fn testShiftRotate(t:test.Tester)
+{
+	checkMn(t, "lsr.w", 0xE048, "lsr.w")
+	checkMn(t, "ror.w", 0xE058, "ror.w")
+	checkMn(t, "lsl.w", 0xE148, "lsl.w")
+	checkMn(t, "rol.w", 0xE158, "rol.w")
+}
+
+fn testBitManipulation(t:test.Tester)
+{
+	checkDecode(t, "btst.l", 0x0101, new([]byte), "btst.l", "d0,d1")
+	checkDecode(t, "bchg.l", 0x0542, new([]byte), "bchg.l", "d2,d2")
+	checkDecode(t, "bclr.l", 0x0783, new([]byte), "bclr.l", "d3,d3")
+	checkDecode(t, "bset.l", 0x09C4, new([]byte), "bset.l", "d4,d4")
+	checkDecode(t, "bchg.b", 0x0F5F, new([]byte), "bchg.b", "d7,(a7)+")
+
+	c1:[]byte = [0x00, 0x0F]
+	checkDecode(t, "btst imm", 0x0801, c1, "btst", "#15,d1")
+	c2:[]byte = [0x00, 0x10]
+	checkDecode(t, "bchg imm", 0x0842, c2, "bchg", "#16,d2")
+	c3:[]byte = [0x00, 0x01]
+	checkDecode(t, "bclr imm", 0x089F, c3, "bclr", "#1,(a7)+")
+	c4:[]byte = [0x00, 0x02]
+	checkDecode(t, "bset imm", 0x08C4, c4, "bset", "#2,d4")
+}
+
+fn testJmpJsr(t:test.Tester)
+{
+	checkDecode(t, "jmp (a0)", 0x4ED0, new([]byte), "jmp", "(a0)")
+	code:[]byte = [0x00, 0x00, 0x12, 0x34]
+	checkDecode(t, "jmp $1234.l", 0x4EF9, code, "jmp", "$1234.l")
+	checkDecode(t, "jsr (a1)", 0x4E91, new([]byte), "jsr", "(a1)")
+}
+
+fn testSccDbcc(t:test.Tester)
+{
+	code:[]byte = [0x00, 0x0A]
+	checkDecode(t, "st d0", 0x50C0, code, "st", "d0")
+	checkDecode(t, "sf d1", 0x51C1, code, "sf", "d1")
+	checkDecode(t, "scc -(a0)", 0x54E0, code, "scc", "-(a0)")
+	checkDecode(t, "dbf d0", 0x51C8, code, "dbf", "d0,+10")
+	checkDecode(t, "dbcc d1", 0x54C9, code, "dbcc", "d1,+10")
+}
+
+fn testCmpm(t:test.Tester)
+{
+	checkDecode(t, "cmpm.b", 0xB308, new([]byte), "cmpm.b", "(a0)+,(a1)+")
+	checkDecode(t, "cmpm.w", 0xB748, new([]byte), "cmpm.w", "(a0)+,(a3)+")
+	checkDecode(t, "cmpm.l", 0xBB88, new([]byte), "cmpm.l", "(a0)+,(a5)+")
+}
+
+fn testExtExg(t:test.Tester)
+{
+	checkDecode(t, "ext.w d0", 0x4880, new([]byte), "ext.w", "d0")
+	checkDecode(t, "ext.w d1", 0x4881, new([]byte), "ext.w", "d1")
+	checkDecode(t, "ext.l d2", 0x48C2, new([]byte), "ext.l", "d2")
+	checkDecode(t, "ext.l d3", 0x48C3, new([]byte), "ext.l", "d3")
+	checkDecode(t, "exg d0,d0", 0xC140, new([]byte), "exg", "d0,d0")
+	checkDecode(t, "exg d2,d2", 0xC542, new([]byte), "exg", "d2,d2")
+	checkDecode(t, "exg a0,a0", 0xC148, new([]byte), "exg", "a0,a0")
+	checkDecode(t, "exg d3,a1", 0xC789, new([]byte), "exg", "d3,a1")
+	checkDecode(t, "exg d5,a2", 0xCB8A, new([]byte), "exg", "d5,a2")
+}
+
+fn testMovep(t:test.Tester)
+{
+	c1:[]byte = [0x12, 0x34]
+	checkDecode(t, "movep d0,(a1)", 0x0189, c1, "movep.w", "d0,(4660,a1)")
+	c2:[]byte = [0xFF, 0xFE]
+	checkDecode(t, "movep d0,(a2)", 0x01CA, c2, "movep.l", "d0,(-2,a2)")
+	c3:[]byte = [0x00, 0x00]
+	checkDecode(t, "movep (a3),d0", 0x010B, c3, "movep.w", "(0,a3),d0")
+	c4:[]byte = [0x80, 0x00]
+	checkDecode(t, "movep (a5),d2", 0x054D, c4, "movep.l", "(-32768,a5),d2")
+}
+
+fn testDecodeMovep(t:test.Tester)
+{
+	op:uint16 = uint16(0x0108 | (2 << 9) | 3)
+	code:[]byte = [0x01, 0x08, 0x00, 0x10]
+	mn, ops, used = disassembler.Decode(op, 0, code[2:4])
+	t.equalStr(mn, "movep.w", "decode movep mnemonic")
+	t.equal(int64(used), 2, "decode movep used")
+	t.expect(ops != "", "decode movep operands non-empty")
+}
+
+fn testDecodePCRelIndex(t:test.Tester)
+{
+	ext:uint16 = uint16(1 << 12) | uint16(0xFC)
+	code:[]byte = [byte(ext >> 8), byte(ext & 0xFF)]
+	s, used = disassembler.DecodeEA(0x3B, 0, code, 1)
+	t.equal(int64(used), 2, "pc-rel index used")
+	t.expect(s != "", "pc-rel index text")
+}
+
+fn testReadImmediateFormatting(t:test.Tester)
+{
+	c1:[]byte = [0xFF, 0xFE]
+	s, used = disassembler.readImmediateBySize(c1, 0, 0)
+	t.equal(int64(used), 2, "byte immediate used")
+	t.equalStr(s, "#-2", "byte immediate text")
+
+	c2:[]byte = [0x00, 0x7F]
+	s, used = disassembler.readImmediateBySize(c2, 0, 1)
+	t.equal(int64(used), 2, "word immediate used")
+	t.equalStr(s, "#127", "word immediate text")
+
+	c3:[]byte = [0x12, 0x34]
+	s, used = disassembler.readImmediateBySize(c3, 0, 1)
+	t.equal(int64(used), 2, "word immediate used")
+	t.equalStr(s, "#$1234", "word immediate hex")
+}
+
+fn testTruncatedExtensions(t:test.Tester)
+{
+	ext:[]byte = [0x00]
+	mn, ops, used = disassembler.Decode(0x48E7, 0, ext)
+	t.equalStr(mn, "movem.l", "truncated movem mnemonic")
+}
+
+fn testOverlappingTarget(t:test.Tester)
+{
+	code:[]byte = [0x60, 0x02, 0x30, 0x3C, 0x4E, 0x71, 0x4E, 0x75]
+	out, err = disassembler.Disassemble(code)
+	if err != nil
+	{
+		t.fail("disassemble error: " + format("{}", err))
+		ret
+	}
+	t.expect(strings.Contains(out, "loc_0004:"), "expected loc_0004 label")
+}

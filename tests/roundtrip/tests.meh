@@ -1,0 +1,112 @@
+@mod roundtriptests
+@inc test
+@inc strings
+@dot strings
+@inc assembler
+@inc disassembler
+
+fn clean(text:string) string
+{
+	out = new([]string)
+	for line = strings.SplitLines(text)
+	{
+		if line == ""
+		{
+			continue
+		}
+		if strings.HasSuffix(line, ":")
+		{
+			out.append(line)
+			continue
+		}
+		i = 0
+		for i < len(line) and (line[i] == byte(' ') or line[i] == byte('\t'))
+		{
+			i += 1
+		}
+		out.append(strings.Substring(line, i, len(line) - i))
+	}
+	ret strings.Join(out, "\n")
+}
+
+fn roundTrip(t:test.Tester, label:string, src:string)
+{
+	b1, err = assembler.Assemble(src, 0)
+	if err != nil
+	{
+		t.fail(label + ": assemble failed: " + format("{}", err))
+		ret
+	}
+	text, derr = disassembler.Disassemble(b1)
+	if derr != nil
+	{
+		t.fail(label + ": disassemble failed: " + format("{}", derr))
+		ret
+	}
+	b2, err2 = assembler.Assemble(clean(text), 0)
+	if err2 != nil
+	{
+		t.fail(label + ": re-assemble failed: " + format("{}", err2) + "\n" + text)
+		ret
+	}
+	t.equal(int64(len(b2)), int64(len(b1)), label + " length")
+	if len(b2) != len(b1)
+	{
+		ret
+	}
+	for i = 0; i < len(b1); i += 1
+	{
+		if b1[i] != b2[i]
+		{
+			t.fail(format("{}: byte mismatch at {}: {:02x} != {:02x}\n{}", label, i, b1[i], b2[i], text))
+			ret
+		}
+	}
+}
+
+fn testRoundTripSimple(t:test.Tester)
+{
+	roundTrip(t, "simple", "move.l d0,d1\naddq.w #1,d1\n")
+}
+
+fn testRoundTripMore(t:test.Tester)
+{
+	roundTrip(t, "movem load", "movem.l (a0)+,d0-d3/a0/a6\n")
+	roundTrip(t, "movem store", "movem.w d0-d7,-(a7)\n")
+	roundTrip(t, "movep to mem", "movep.w d2,$10(a3)\n")
+	roundTrip(t, "movep from mem", "movep.w $10(a3),d2\n")
+	roundTrip(t, "link unlk", "link a6,#-32\nunlk a6\n")
+	roundTrip(t, "branches", "start: bra.s start\nlabel1: beq.w label1\n")
+	roundTrip(t, "trap stop", "trap #5\nstop #$2700\n")
+	roundTrip(t, "directives", ".org 0\n.dc.b \"This is a test string.\", 0xDE, 0xAD, 0xBE, 0xEF\n.even\n.dc.w 0x1234, 42\n")
+}
+
+fn testRoundTripOverlapping(t:test.Tester)
+{
+	code:[]byte = [0x60, 0x02, 0x30, 0x3C, 0x4E, 0x71, 0x4E, 0x75]
+	text, err = disassembler.Disassemble(code)
+	if err != nil
+	{
+		t.fail("disassemble: " + format("{}", err))
+		ret
+	}
+	got, aerr = assembler.Assemble(clean(text), 0)
+	if aerr != nil
+	{
+		t.fail("reassemble: " + format("{}", aerr) + "\n" + text)
+		ret
+	}
+	t.equal(int64(len(got)), int64(len(code)), "overlap length")
+	if len(got) != len(code)
+	{
+		ret
+	}
+	for i = 0; i < len(code); i += 1
+	{
+		if got[i] != code[i]
+		{
+			t.fail(format("overlap mismatch at {}: {:02x} != {:02x}", i, got[i], code[i]))
+			ret
+		}
+	}
+}

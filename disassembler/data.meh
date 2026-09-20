@@ -1,0 +1,146 @@
+@mod disassembler
+@inc strings
+@dot strings
+
+fn formatZeroRun(n:int64) string
+{
+	if n == 0
+	{
+		ret ""
+	}
+	out = new([]string)
+	rem = n
+	if rem >= 4
+	{
+		longs = rem / 4
+		out.append(format("    ds.l    {}\n", longs))
+		rem -= longs * 4
+	}
+	if rem >= 2
+	{
+		words = rem / 2
+		out.append(format("    ds.w    {}\n", words))
+		rem -= words * 2
+	}
+	if rem > 0
+	{
+		out.append(format("    ds.b    {}\n", rem))
+	}
+	ret strings.Join(out, "")
+}
+
+fn writeHexLine(chunk:[]byte) string
+{
+	s = "    dc.b    "
+	first = true
+	for b = chunk
+	{
+		if !first
+		{
+			s = s + ","
+		}
+		s = s + format("${:02x}", b)
+		first = false
+	}
+	ret s + "\n"
+}
+
+fn formatHexBytes(data:[]byte) string
+{
+	if len(data) == 0
+	{
+		ret ""
+	}
+
+	bytesPerLine:int64 = 16
+	out = new([]string)
+
+	if len(data) % 2 == 0
+	{
+		i = 0
+		for i < len(data)
+		{
+			end = i + bytesPerLine
+			if end > len(data)
+			{
+				end = len(data)
+			}
+			out.append(writeHexLine(data[i:end]))
+			i += bytesPerLine
+		}
+		ret strings.Join(out, "")
+	}
+
+	i = 0
+	remaining = len(data)
+	for remaining > bytesPerLine
+	{
+		out.append(writeHexLine(data[i:i + bytesPerLine]))
+		i += bytesPerLine
+		remaining -= bytesPerLine
+	}
+	if remaining > 1
+	{
+		split = remaining / 2 * 2
+		out.append(writeHexLine(data[i:i + split]))
+		if split < remaining
+		{
+			out.append(writeHexLine(data[i + split:i + remaining]))
+		}
+	}
+	else
+	{
+		out.append(writeHexLine(data[i:i + remaining]))
+	}
+
+	ret strings.Join(out, "")
+}
+
+fn analyzeAndFormatData(data:[]byte) string
+{
+	if len(data) == 0
+	{
+		ret ""
+	}
+
+	out = new([]string)
+	i = 0
+	for i < len(data)
+	{
+		zeroStart = i
+		for i < len(data) and data[i] == 0
+		{
+			i += 1
+		}
+		zeroLen = i - zeroStart
+		if zeroLen > 0
+		{
+			out.append(formatZeroRun(zeroLen))
+			continue
+		}
+
+		nonZeroStart = i
+		for i < len(data)
+		{
+			if data[i] == 0
+			{
+				j = i
+				for j < len(data) and data[j] == 0
+				{
+					j += 1
+				}
+				if j - i >= 4
+				{
+					break
+				}
+				i = j
+			}
+			else
+			{
+				i += 1
+			}
+		}
+		out.append(formatHexBytes(data[nonZeroStart:i]))
+	}
+	ret strings.Join(out, "")
+}

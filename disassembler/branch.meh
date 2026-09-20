@@ -1,0 +1,151 @@
+@mod disassembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+fn isBranchMnemonic(val:string) bool
+{
+	base = val
+	idx = strings.IndexByte(val, byte('.'))
+	if idx != -1
+	{
+		base = strings.Substring(val, 0, idx)
+	}
+	if base == "bra" or base == "bsr" or base == "bhi" or base == "bls" or
+		base == "bcc" or base == "bcs" or base == "bne" or base == "beq" or
+		base == "bvc" or base == "bvs" or base == "bpl" or base == "bmi" or
+		base == "bge" or base == "blt" or base == "bgt" or base == "ble"
+	{
+		ret true
+	}
+	ret strings.HasPrefix(base, "db")
+}
+
+fn condName(cond:int64) string
+{
+	names = ["t", "f", "hi", "ls", "cc", "cs", "ne", "eq",
+		"vc", "vs", "pl", "mi", "ge", "lt", "gt", "le"]
+	if cond >= 0 and cond < int64(len(names))
+	{
+		ret names[cond]
+	}
+	ret "??"
+}
+
+fn parseBranchOffset(tok:string) int64
+{
+	tok = strings.Trim(tok)
+	if tok == ""
+	{
+		ret 0
+	}
+	ci = strings.IndexByte(tok, byte(','))
+	if ci >= 0
+	{
+		tok = strings.Trim(strings.Substring(tok, ci + 1, len(tok) - (ci + 1)))
+	}
+	if strings.HasPrefix(tok, "loc_") or strings.HasPrefix(tok, "sub_")
+	{
+		ret 0
+	}
+	if tok[0] == byte('+')
+	{
+		tok = strings.Substring(tok, 1, len(tok) - 1)
+	}
+	i, ok = parseInt(tok)
+	if !ok
+	{
+		ret 0
+	}
+	ret i
+}
+
+fn decodeBranch(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	cond = int64((op >> 8) & 0xF)
+	name = ""
+	if cond == 0
+	{
+		name = "bra"
+	}
+	else if cond == 1
+	{
+		name = "bsr"
+	}
+	else
+	{
+		name = "b" + condName(cond)
+	}
+
+	disp8 = int64(op & 0xFF)
+	if disp8 != 0x00 and disp8 != 0xFF
+	{
+		val = int64(int8(byte(disp8)))
+		ret name, formatDisp(val), 0
+	}
+
+	if disp8 == 0x00
+	{
+		if pc + 2 > len(code)
+		{
+			ret name + ".w", "?", 0
+		}
+		w = int64(int16(ReadU16(code, pc)))
+		ret name + ".w", formatDisp(w), 2
+	}
+
+	if pc + 4 > len(code)
+	{
+		ret name + ".l", "?", 0
+	}
+	l = int64(int32(ReadU32(code, pc)))
+	ret name + ".l", formatDisp(l), 4
+}
+
+fn decodeJmpJsr(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	mn = "jsr"
+	if (op & 0x0040) != 0
+	{
+		mn = "jmp"
+	}
+
+	ea = op & 0x3F
+	size:int64 = 1
+	if (ea >> 3) == 7
+	{
+		if (ea & 7) == 1
+		{
+			size = 2
+		}
+	}
+
+	eaText, used = decodeEA(ea, pc, code, size)
+	ret mn, eaText, used
+}
+
+fn decodeScc(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	cond = int64((op >> 8) & 0xF)
+	mn = "s" + condName(cond)
+
+	ea = op & 0x3F
+	eaText, used = decodeEA(ea, pc, code, 0)
+	ret mn, eaText, used
+}
+
+fn decodeDbcc(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	cond = int64((op >> 8) & 0xF)
+	reg = int64(op & 7)
+	mn = "db" + condName(cond)
+
+	if pc + 1 >= len(code)
+	{
+		ret mn, format("d{},?", reg), 0
+	}
+	disp = int64(int16(ReadU16(code, pc)))
+
+	ret mn, format("d{},{}", reg, formatDisp(disp)), 2
+}

@@ -188,3 +188,93 @@ fn testExamples(t:test.Tester)
 		t.expect(aerr == nil, "assemble " + name)
 	}
 }
+
+fn testIntegrationEncodings(t:test.Tester)
+{
+	check(t, "move.b d0,d1", "1200")
+	check(t, "move.l #$12345678,d3", "263c12345678")
+	check(t, "moveq #1,d7", "7e01")
+	check(t, "lea ($10,pc),a0", "41fa0010")
+	check(t, "rts", "4e75")
+	check(t, "nop", "4e71")
+	check(t, "stop #$2700", "4e722700")
+	check(t, "trap #1", "4e41")
+}
+
+fn testIntegrationDirectives(t:test.Tester)
+{
+	check(t, "dc.b $11,$22,$33", "11223300")
+	check(t, "dc.w $1122,$3344", "11223344")
+	check(t, "dc.l $11223344,$55667788", "1122334455667788")
+	check(t, "dc.b 'ABCD',$00", "414243440000")
+	check(t, "dc.b $11\n.even\ndc.b $22", "11002200")
+	check(t, "dc.b 'A',$42,'B','C',$00", "414242430000")
+	check(t, "dc.w $0001,$0203,$0405", "000102030405")
+	check(t, "dc.l $01020304", "01020304")
+	check(t, "ds.b 4", "00000000")
+	check(t, "ds.w 2", "00000000")
+	check(t, "ds.l 1", "00000000")
+}
+
+fn testIntegrationOrgEqu(t:test.Tester)
+{
+	check(t, "org $2000\nnop", "4e71")
+	check(t, "value equ $1234\ndc.w value", "1234")
+}
+
+fn testIntegrationAddressing(t:test.Tester)
+{
+	check(t, "move.w (a0),d0", "3010")
+	check(t, "move.w (a0)+,d1", "3218")
+	check(t, "move.w -(a0),d2", "3420")
+	check(t, "move.w 4(a0),d3", "36280004")
+	check(t, "move.w 8(a0,d1.w),d4", "38301008")
+	check(t, "move.w label(pc),d5\nlabel: dc.w $1234", "3a3a00021234")
+	check(t, "move.w #$ABCD,d6", "3c3cabcd")
+	check(t, "move.w ($1234).w,d7", "3e381234")
+	check(t, "move.l ($123456).l,d0", "203900123456")
+}
+
+fn testIntegrationLabelResolution(t:test.Tester)
+{
+	check(t, "start:\nbra.s forward\nback:\ndc.w $BEEF\nforward:\ndc.w $CAFE\nlea back(pc),a0", "6002beefcafe41fafffa")
+}
+
+fn testIntegrationFlowControl(t:test.Tester)
+{
+	check(t, "bra.s label\nnop\nlabel: nop", "60024e714e71")
+	check(t, "bne.s label\nnop\nlabel: nop", "66024e714e71")
+	check(t, "beq.s label\nnop\nlabel: nop", "67024e714e71")
+	check(t, "bsr.s label\nnop\nlabel: nop", "61024e714e71")
+	check(t, "jsr $E.l", "4eb90000000e")
+	check(t, "jmp (a0)", "4ed0")
+	check(t, "rte", "4e73")
+	check(t, "rtr", "4e77")
+}
+
+fn testIntegrationMoveImmediateSizes(t:test.Tester)
+{
+	check(t, "move.w #1,d0", "303c0001")
+	check(t, "move.b #1,d1", "123c0001")
+	check(t, "move.l #1,d2", "7401")
+}
+
+fn testIntegrationBranchZero(t:test.Tester)
+{
+	_, err = assembler.Assemble("bra.s next\nnext: nop", 0)
+	t.expect(err != nil, "bra.s with zero displacement must fail")
+	check(t, "bra next\nnext: nop", "600000024e71")
+}
+
+fn testIntegrationCombinedCodeAndData(t:test.Tester)
+{
+	src = "start:\nlea string,a0\nmoveq #13,d0\njsr somewhere\nrts\nsomewhere:\nnop\nrts\n"
+	src = src + "string:\ndc.b 'This is a test string.',$00\n"
+	src = src + "dc.b $00,$de,$ad,$be,$ef\n"
+	src = src + "string2:\ndc.b 'VER1',$00\ndc.b $00\ndc.b $41,$42,$43\ndc.b $00\n"
+	src = src + "string3:\ndc.b 'Copyright (C) 2025',$00\ndc.b $00\n"
+	expected = "41fa0010700d4eb90000000e4e754e714e755468697320697320612074657374"
+	expected = expected + "20737472696e672e000000deadbeef005645523100000000414243000000436"
+	expected = expected + "f7079726967687420284329203230323500000000"
+	check(t, src, expected)
+}

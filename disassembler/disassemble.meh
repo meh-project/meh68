@@ -1,0 +1,686 @@
+@mod disassembler
+@inc strings
+@dot strings
+@inc os
+@inc m68k
+@dot m68k
+
+enum LabelType
+{
+	JumpTarget
+	SubroutineEntry
+}
+
+class Instruction
+{
+	address:uint32
+	op:uint16
+	mnemonic:string
+	operands:string
+	size:int64
+	isCode:bool
+}
+
+class AddrQueue
+{
+	items:[]uint32
+	seen:map[uint32]bool
+	fn init()
+	{
+		self.items = new([]uint32)
+		self.seen = new(map[uint32]bool)
+	}
+	fn push(addr:uint32)
+	{
+		a = addr
+		if a % 2 == 1
+		{
+			a -= 1
+		}
+		if !self.seen[a]
+		{
+			self.items.append(a)
+			self.seen[a] = true
+		}
+	}
+	fn pop() uint32, bool
+	{
+		if len(self.items) == 0
+		{
+			ret 0, false
+		}
+		a = self.items[0]
+		rest = new([]uint32)
+		for i = 1; i < len(self.items); i += 1
+		{
+			rest.append(self.items[i])
+		}
+		self.items = rest
+		ret a, true
+	}
+}
+
+fn isTerminal(mn:string) bool
+{
+	ret mn == "rts" or mn == "rte" or mn == "rtr" or mn == "jmp" or mn == "bra"
+}
+
+fn Disassemble(code:[]byte) string, error
+{
+	if len(code) == 0
+	{
+		ret "", nil
+	}
+
+	instructions = new(map[uint32]Instruction)
+	pc:int64 = 0
+	for pc + 1 < len(code)
+	{
+		addr = uint32(pc)
+		op = ReadU16(code, pc)
+		extensions = code[pc + 2:len(code)]
+		mn, ops, used = decode(op, 0, extensions)
+		inst = new Instruction
+		inst.address = addr
+		inst.op = op
+		inst.mnemonic = mn
+		inst.operands = ops
+		inst.size = 2 + used
+		instructions[addr] = inst
+		pc += 2
+	}
+
+	labelTargets = new(map[uint32]LabelType)
+	q = new AddrQueue
+	q.push(0)
+
+	for
+	{
+		addr, ok = q.pop()
+		if !ok
+		{
+			break
+		}
+
+		if int64(addr) < len(code)
+		{
+			printables:int64 = 0
+			maxScan = int64(addr) + 32
+			if maxScan > len(code)
+			{
+				maxScan = len(code)
+			}
+			i = int64(addr)
+			for i < maxScan
+			{
+				b = code[i]
+				if b >= 32 and b <= 126
+				{
+					printables += 1
+				}
+				else
+				{
+					if printables >= 12
+					{
+						break
+					}
+					printables = 0
+				}
+				i += 1
+			}
+			if printables >= 12
+			{
+				continue
+			}
+		}
+
+		inst, exists = instructions[addr]
+		if !exists
+		{
+			continue
+		}
+		inst.isCode = true
+
+		if !isTerminal(inst.mnemonic)
+		{
+			q.push(addr + uint32(inst.size))
+		}
+
+		isSubroutineCall = inst.mnemonic == "jsr" or inst.mnemonic == "bsr"
+		if isBranchMnemonic(inst.mnemonic) or isSubroutineCall
+		{
+			offsetPC = int64(inst.address) + 2
+			target:int64 = -1
+
+			if isBranchMnemonic(inst.mnemonic)
+			{
+				offset = parseBranchOffset(inst.operands)
+				target = offsetPC + offset
+			}
+			else
+			{
+				a = parseAbsoluteAddress(inst.operands)
+				if a >= 0
+				{
+					target = a
+				}
+			}
+
+			if target >= 0
+			{
+				targetAddr = uint32(target)
+				q.push(targetAddr)
+				if isSubroutineCall
+				{
+					labelTargets[targetAddr] = LabelType.SubroutineEntry
+				}
+				else
+				{
+					_, lexists = labelTargets[targetAddr]
+					if !lexists
+					{
+						labelTargets[targetAddr] = LabelType.JumpTarget
+					}
+				}
+			}
+		}
+	}
+
+	out = new([]string)
+	pc = 0
+	totalLen = int64(len(code))
+	printedLabels = new(map[string]bool)
+
+	for pc < totalLen
+	{
+		lt, hasLT = labelTargets[uint32(pc)]
+		if hasLT
+		{
+			ln = labelName(pc, lt)
+			if !printedLabels[ln]
+			{
+				out.append(ln + ":\n")
+				printedLabels[ln] = true
+			}
+		}
+
+		inst, exists = instructions[uint32(pc)]
+		if !exists or !inst.isCode
+		{
+			dataStart = pc
+			dataEnd = dataStart
+			for dataEnd < totalLen
+			{
+				di, dex = instructions[uint32(dataEnd)]
+				if dex and di.isCode
+				{
+					break
+				}
+				dataEnd += 1
+			}
+			for
+			{
+				splitAt:int64 = 0
+				for addr, lt2 = labelTargets
+				{
+					if int64(addr) > dataStart and int64(addr) < dataEnd
+					{
+						if splitAt == 0 or int64(addr) < splitAt
+						{
+							splitAt = int64(addr)
+						}
+					}
+				}
+				if splitAt == 0
+				{
+					out.append(analyzeAndFormatData(code[dataStart:dataEnd]))
+					pc = dataEnd
+					break
+				}
+				out.append(analyzeAndFormatData(code[dataStart:splitAt]))
+				lt3, has3 = labelTargets[uint32(splitAt)]
+				ln = labelName(splitAt, lt3)
+				if !printedLabels[ln]
+				{
+					out.append(ln + ":\n")
+					printedLabels[ln] = true
+				}
+				dataStart = splitAt
+			}
+			continue
+		}
+
+		if inst.mnemonic == "ori.b" and inst.operands == "#0,d0" and inst.size == 4
+		{
+			count:int64 = 0
+			scanPC = pc
+			for scanPC < totalLen
+			{
+				si, sok = instructions[uint32(scanPC)]
+				if !sok or !si.isCode or si.mnemonic != "ori.b" or si.operands != "#0,d0" or si.size != 4
+				{
+					break
+				}
+				if count > 0
+				{
+					_, hasLabel = labelTargets[uint32(scanPC)]
+					if hasLabel
+					{
+						break
+					}
+				}
+				count += 1
+				scanPC += si.size
+			}
+			if count >= 2
+			{
+				totalBytes = count * 4
+				out.append(formatZeroRun(totalBytes))
+				pc = scanPC
+				continue
+			}
+		}
+
+		finalOperands = inst.operands
+		if isBranchMnemonic(inst.mnemonic) or inst.mnemonic == "jsr"
+		{
+			offsetPC = int64(inst.address) + 2
+			target:int64 = -1
+			isDbcc = strings.HasPrefix(inst.mnemonic, "db")
+			if isBranchMnemonic(inst.mnemonic)
+			{
+				offset = parseBranchOffset(inst.operands)
+				target = offsetPC + offset
+			}
+			else
+			{
+				a = parseAbsoluteAddress(inst.operands)
+				if a >= 0
+				{
+					target = a
+				}
+			}
+			if target >= 0
+			{
+				labelType = LabelType.JumpTarget
+				targetAddr = uint32(target)
+				lt4, has4 = labelTargets[targetAddr]
+				if has4
+				{
+					labelType = lt4
+				}
+				else
+				{
+					labelTargets[targetAddr] = labelType
+				}
+				lbl = labelName(int64(targetAddr), labelType)
+				if isDbcc
+				{
+					ci = strings.IndexByte(inst.operands, byte(','))
+					if ci >= 0
+					{
+						finalOperands = strings.Substring(inst.operands, 0, ci + 1) + lbl
+					}
+					else
+					{
+						finalOperands = lbl
+					}
+				}
+				else
+				{
+					finalOperands = lbl
+				}
+				if targetAddr == uint32(pc)
+				{
+					ln = labelName(pc, labelType)
+					if !printedLabels[ln]
+					{
+						out.append(ln + ":\n")
+						printedLabels[ln] = true
+					}
+				}
+			}
+		}
+
+		finalOperands = resolvePCRelativeOperands(finalOperands, int64(inst.address), labelTargets)
+
+		if strings.HasPrefix(inst.mnemonic, "movep")
+		{
+			finalOperands = normalizeMovepForAssembly(finalOperands)
+		}
+		if finalOperands != ""
+		{
+			out.append(format("    {:-8s} {}\n", inst.mnemonic, finalOperands))
+		}
+		else
+		{
+			out.append("    " + inst.mnemonic + "\n")
+		}
+
+		pc += inst.size
+	}
+
+	trailAddrs = new([]int64)
+	for addr, lt5 = labelTargets
+	{
+		if int64(addr) >= totalLen
+		{
+			trailAddrs.append(int64(addr))
+		}
+	}
+	for i = 1; i < len(trailAddrs); i += 1
+	{
+		v = trailAddrs[i]
+		j = i - 1
+		for j >= 0 and trailAddrs[j] > v
+		{
+			trailAddrs[j + 1] = trailAddrs[j]
+			j -= 1
+		}
+		trailAddrs[j + 1] = v
+	}
+	for k = 0; k < len(trailAddrs); k += 1
+	{
+		addr = uint32(trailAddrs[k])
+		lt6, has6 = labelTargets[addr]
+		ln = labelName(int64(addr), lt6)
+		if !printedLabels[ln]
+		{
+			out.append(ln + ":\n")
+			printedLabels[ln] = true
+		}
+	}
+
+	ret strings.Join(out, ""), nil
+}
+
+fn DisassembleFile(path:string) string, error
+{
+	data, err = os.ReadfileBytes(path)
+	if err != nil
+	{
+		ret "", err
+	}
+	rw, re = Disassemble(data)
+	ret rw, re
+}
+
+fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	if (op & 0xFF00) == 0x4E00
+	{
+		if (op & 0xFFF0) == OPMOVEToUSP or (op & 0xFFF0) == OPMOVEFromUSP
+		{
+			rw, r2, r3 = decodeMoveSystemRegister(op, pc, code)
+			ret rw, r2, r3
+		}
+		if op == OPNOP
+		{
+			ret "nop", "", 0
+		}
+		if op == OPRTS
+		{
+			ret "rts", "", 0
+		}
+		if op == OPRTR
+		{
+			ret "rtr", "", 0
+		}
+		if op == OPRTE
+		{
+			ret "rte", "", 0
+		}
+		if op == OPRESET
+		{
+			ret "reset", "", 0
+		}
+		if op == OPTRAPV
+		{
+			ret "trapv", "", 0
+		}
+		if op == OPSTOP
+		{
+			imm, used = readImmediateBySize(code, pc, 1)
+			ret "stop", imm, used
+		}
+		if (op & 0xFFF8) == OPLINK
+		{
+			reg = int64(op & 7)
+			disp, used = readImmediateBySize(code, pc, 1)
+			ret "link", format("a{},{}", reg, disp), used
+		}
+		if (op & 0xFFF8) == OPUNLK
+		{
+			reg = int64(op & 7)
+			ret "unlk", format("a{}", reg), 0
+		}
+		if (op & 0xFFF0) == OPTRAP
+		{
+			vec = int64(op & 0xF)
+			ret "trap", format("#{}", vec), 0
+		}
+		if (op & 0xFFC0) == OPJSR
+		{
+			rw, r2, r3 = decodeJmpJsr(op, pc, code)
+			ret rw, r2, r3
+		}
+		if (op & 0xFFC0) == OPJMP
+		{
+			rw, r2, r3 = decodeJmpJsr(op, pc, code)
+			ret rw, r2, r3
+		}
+	}
+
+	if op == OPILLEGAL
+	{
+		ret "illegal", "", 0
+	}
+	if op == OPANDItoCCR or op == OPORItoCCR or op == OPEORItoCCR or
+		op == OPANDItoSR or op == OPORItoSR or op == OPEORItoSR
+	{
+		rw, r2, r3 = decodeImmediateToSystemRegister(op, pc, code)
+		ret rw, r2, r3
+	}
+
+	if (op & 0xF138) == 0x0108
+	{
+		rw, r2, r3 = decodeMovep(op, pc, code)
+		ret rw, r2, r3
+	}
+
+	if (op & 0xFF00) == OPORI or (op & 0xFF00) == OPANDI or (op & 0xFF00) == OPSUBI or
+		(op & 0xFF00) == OPADDI or (op & 0xFF00) == OPEORI or (op & 0xFF00) == OPCMPI
+	{
+		rw, r2, r3 = decodeImmediateLogical(op, pc, code)
+		ret rw, r2, r3
+	}
+
+	if (op & 0xFF00) == 0x0800
+	{
+		rw, r2, r3 = decodeBitManipulation(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xF000) == 0 and (op & 0x0100) != 0
+	{
+		rw, r2, r3 = decodeBitManipulation(op, pc, code)
+		ret rw, r2, r3
+	}
+
+	hi = op & 0xF000
+	if (op & 0xF0C8) == OPDBcc
+	{
+		rw, r2, r3 = decodeDbcc(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xF0C0) == OPScc
+	{
+		rw, r2, r3 = decodeScc(op, pc, code)
+		ret rw, r2, r3
+	}
+	if hi == OPMOVEQ
+	{
+		reg = int64((op >> 9) & 7)
+		imm8 = int64(int8(byte(op & 0xFF)))
+		ret "moveq", format("#{},d{}", imm8, reg), 0
+	}
+	if (op & 0xC000) == OPMOVE
+	{
+		rw, r2, r3 = decodeMoveGeneral(op, pc, code)
+		ret rw, r2, r3
+	}
+	if hi == OPBRA
+	{
+		rw, r2, r3 = decodeBranch(op, pc, code)
+		ret rw, r2, r3
+	}
+	if hi == OPADDQ
+	{
+		imm = int64((op >> 9) & 7)
+		if imm == 0
+		{
+			imm = 8
+		}
+		size = int64((op >> 6) & 3)
+		sizeStr = sizeSuffix(size)
+		ea = op & 0x3F
+		eaText, used = decodeEA(ea, pc, code, size)
+		if (op & 0x0100) != 0
+		{
+			ret "subq" + sizeStr, format("#{},{}", imm, eaText), used
+		}
+		ret "addq" + sizeStr, format("#{},{}", imm, eaText), used
+	}
+	if (op & 0xF000) == OPAND
+	{
+		if (op & 0xF100) == 0xC100
+		{
+			opmode = int64((op >> 3) & 0x1F)
+			if opmode == 9 or opmode == 17
+			{
+				rw, r2, r3 = decodeExg(op)
+				ret rw, r2, r3
+			}
+			if opmode == 8
+			{
+				regX = int64((op >> 9) & 7)
+				regY = int64(op & 7)
+				if regX == regY
+				{
+					rw, r2, r3 = decodeExg(op)
+					ret rw, r2, r3
+				}
+			}
+		}
+		if (op & 0xF0C0) == OPMULU or (op & 0xF0C0) == OPMULS
+		{
+			rw, r2, r3 = decodeMulDiv(op, pc, code)
+			ret rw, r2, r3
+		}
+		rw, r2, r3 = decodeLogical(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xF000) == OPOR
+	{
+		if (op & 0xF0C0) == OPDIVU or (op & 0xF0C0) == OPDIVS
+		{
+			rw, r2, r3 = decodeMulDiv(op, pc, code)
+			ret rw, r2, r3
+		}
+		rw, r2, r3 = decodeLogical(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xF000) == 0xD000
+	{
+		rw, r2, r3 = decodeAdd(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xF000) == 0x9000
+	{
+		rw, r2, r3 = decodeSub(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xF000) == 0xB000
+	{
+		if (op & 0xF138) == 0xB108
+		{
+			rw, r2, r3 = decodeCmpm(op)
+			ret rw, r2, r3
+		}
+		if (op & 0x0100) == 0 and (op & 0x00C0) != 0
+		{
+			if (op & 0x01F8) == 0x0180
+			{
+				rw, r2, r3 = decodeChk(op, pc, code)
+				ret rw, r2, r3
+			}
+		}
+		rw, r2, r3 = decodeCmp(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xFFC0) == OPMOVEFromSR or (op & 0xFFC0) == OPMOVEToCCR or (op & 0xFFC0) == OPMOVEToSR
+	{
+		rw, r2, r3 = decodeMoveSystemRegister(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xFF00) == OPNEGX or (op & 0xFF00) == OPCLR or
+		(op & 0xFF00) == OPNEG or (op & 0xFF00) == OPNOT
+	{
+		rw, r2, r3 = decodeSingleOperand(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xFFC0) == OPTAS
+	{
+		rw, r2, r3 = decodeTas(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xFF00) == OPTST and (op & 0xFFC0) != 0x4AC0
+	{
+		rw, r2, r3 = decodeSingleOperand(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xFFC0) == OPNBCD
+	{
+		rw, r2, r3 = decodeSingleOperand(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xFFF8) == 0x4880 or (op & 0xFFF8) == 0x48C0
+	{
+		rw, r2, r3 = decodeSingleOperand(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xFFF8) == OPSWAP
+	{
+		rw, r2, r3 = decodeSwap(op)
+		ret rw, r2, r3
+	}
+	if (op & 0xFB80) == 0x4880
+	{
+		rw, r2, r3 = decodeMovem(op, pc, code)
+		ret rw, r2, r3
+	}
+	if (op & 0xF100) == OPADDX or (op & 0xF100) == OPSUBX
+	{
+		rw, r2, r3 = decodeAddxSubx(op, pc, code)
+		ret rw, r2, r3
+	}
+	if hi == OPShiftRotateBase
+	{
+		rw, r2, r3 = decodeShiftRotateGeneric(op)
+		ret rw, r2, r3
+	}
+	if (op & 0xFFC0) == OPPEA
+	{
+		ea = op & 0x3F
+		ops, used = decodeEA(ea, pc, code, 1)
+		ret "pea", ops, used
+	}
+	if (op & 0xF1C0) == OPLEA
+	{
+		reg = int64((op >> 9) & 7)
+		ea = op & 0x3F
+		ops, used = decodeEA(ea, pc, code, 0)
+		ret "lea", format("{},a{}", ops, reg), used
+	}
+
+	ret "dc.w", format("0x{:04x}", op), 0
+}

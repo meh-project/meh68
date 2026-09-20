@@ -1,0 +1,114 @@
+@mod disassembler
+@inc m68k
+@dot m68k
+
+fn decodeAdd(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	size = int64((op >> 6) & 3)
+	sizeStr = sizeSuffix(size)
+	dir = (op & 0x0100) != 0
+	reg = int64((op >> 9) & 7)
+	ea = op & 0x3F
+	eaText, used = decodeEA(ea, pc, code, size)
+
+	if (op & 0x01C0) == 0x01C0
+	{
+		ret "adda" + sizeStr, format("{},a{}", eaText, reg), used
+	}
+
+	if dir
+	{
+		ret "add" + sizeStr, format("d{},{}", reg, eaText), used
+	}
+	ret "add" + sizeStr, format("{},d{}", eaText, reg), used
+}
+
+fn decodeSub(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	size = int64((op >> 6) & 3)
+	sizeStr = sizeSuffix(size)
+	dir = (op & 0x0100) != 0
+	reg = int64((op >> 9) & 7)
+	ea = op & 0x3F
+	eaText, used = decodeEA(ea, pc, code, size)
+
+	if (op & 0x01C0) == 0x01C0
+	{
+		ret "suba" + sizeStr, format("{},a{}", eaText, reg), used
+	}
+
+	if dir
+	{
+		ret "sub" + sizeStr, format("d{},{}", reg, eaText), used
+	}
+	ret "sub" + sizeStr, format("{},d{}", eaText, reg), used
+}
+
+fn decodeAddxSubx(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	base = ""
+	if (op & 0xF100) == OPADDX
+	{
+		base = "addx"
+	}
+	else if (op & 0xF100) == OPSUBX
+	{
+		base = "subx"
+	}
+	else
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
+
+	sizeBits = int64((op >> 6) & 0x3)
+	mn = base + sizeSuffix(sizeBits)
+
+	src = int64(op & 7)
+	dst = int64((op >> 9) & 7)
+	mode = int64((op >> 3) & 7)
+
+	if mode == 0
+	{
+		ret mn, format("d{},d{}", src, dst), 0
+	}
+	if mode == 4
+	{
+		ret mn, format("-(a{}),-(a{})", src, dst), 0
+	}
+
+	ea = uint16((mode << 3) | src)
+	eaText, used = decodeEA(ea, pc, code, sizeBits)
+	ret mn, format("{},d{}", eaText, dst), used
+}
+
+fn decodeMulDiv(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	mn = ""
+	opType = int64((op >> 11) & 0x1F)
+	if opType == 0x18
+	{
+		mn = "mulu.w"
+	}
+	else if opType == 0x19
+	{
+		mn = "muls.w"
+	}
+	else if opType == 0x10
+	{
+		mn = "divu.w"
+	}
+	else if opType == 0x11
+	{
+		mn = "divs.w"
+	}
+	else
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
+
+	reg = int64((op >> 9) & 7)
+	ea = op & 0x3F
+	eaText, used = decodeEA(ea, pc, code, 1)
+
+	ret mn, format("{},d{}", eaText, reg), used
+}

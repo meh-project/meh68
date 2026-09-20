@@ -1,0 +1,58 @@
+@mod disassembler
+
+fn decodeBitManipulation(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	mn = ""
+	ea:uint16 = 0
+	used:int64 = 0
+	ops = ""
+
+	opType = int64((op >> 6) & 3)
+	mnBases = ["btst", "bchg", "bclr", "bset"]
+	mnBase = mnBases[opType]
+
+	if (op & 0xFF00) == 0x0800
+	{
+		immText, immUsed = readImmediateBySize(code, pc, 0)
+		used += immUsed
+		ea = op & 0x3F
+
+		size:int64 = 0
+		if (ea >> 3) == 0
+		{
+			size = 2
+		}
+		else
+		{
+			size = 0
+		}
+		mn = mnBase
+
+		eaText, eaUsed = decodeEA(ea, pc + used, code, size)
+		used += eaUsed
+		ops = immText + "," + eaText
+		ret mn, ops, used
+	}
+
+	reg = int64((op >> 9) & 7)
+	ea = op & 0x3F
+
+	size:int64 = 0
+	sizeStr = ""
+	if (ea >> 3) == 0
+	{
+		size = 2
+		sizeStr = ".l"
+	}
+	else
+	{
+		size = 0
+		sizeStr = ".b"
+	}
+	mn = mnBase + sizeStr
+
+	eaText, eaUsed = decodeEA(ea, pc, code, size)
+	used += eaUsed
+	ops = format("d{},{}", reg, eaText)
+	ret mn, ops, used
+}

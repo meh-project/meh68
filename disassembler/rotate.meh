@@ -1,0 +1,45 @@
+@mod disassembler
+
+fn decodeShiftRotateGeneric(op:uint16) string, string, int64
+{
+	isLeft = (op & 0x0100) != 0
+
+	opType = int64((op >> 3) & 3)
+	if isLeft
+	{
+		opType += 4
+	}
+
+	mnBases = ["asr", "lsr", "roxr", "ror", "asl", "lsl", "roxl", "rol"]
+	mn = mnBases[opType]
+
+	sb = (op >> 6) & 3
+	if sb == 0
+	{
+		mn = mn + ".b"
+	}
+	else if sb == 1
+	{
+		mn = mn + ".w"
+	}
+	else if sb == 2
+	{
+		mn = mn + ".l"
+	}
+
+	isRegForm = (op & 0x0020) == 0
+	if isRegForm
+	{
+		cntReg = int64((op >> 9) & 7)
+		dstReg = int64(op & 7)
+		ret mn, format("d{},d{}", cntReg, dstReg), 0
+	}
+
+	cnt = int64((op >> 9) & 7)
+	if cnt == 0
+	{
+		cnt = 8
+	}
+	dstReg = int64(op & 7)
+	ret mn, format("#{},d{}", cnt, dstReg), 0
+}

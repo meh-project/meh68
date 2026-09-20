@@ -1,0 +1,94 @@
+@mod disassembler
+@inc m68k
+@dot m68k
+
+fn decodeCmp(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	opmode = int64((op >> 6) & 7)
+	reg = int64((op >> 9) & 7)
+	size:int64 = 0
+	sizeStr = ""
+	mn = ""
+
+	if (op & 0x0100) != 0
+	{
+		mn = "eor"
+		if opmode == 4
+		{
+			size = 0
+			sizeStr = ".b"
+		}
+		else if opmode == 5
+		{
+			size = 1
+			sizeStr = ".w"
+		}
+		else if opmode == 6
+		{
+			size = 2
+			sizeStr = ".l"
+		}
+		else
+		{
+			ret "dc.w", format("0x{:04x}", op), 0
+		}
+		ea = op & 0x3F
+		eaText, used = decodeEA(ea, pc, code, size)
+		ret mn + sizeStr, format("d{},{}", reg, eaText), used
+	}
+
+	mn = "cmp"
+	sizeField = int64((op >> 6) & 3)
+	if opmode == 3
+	{
+		mn = "cmpa"
+		size = 1
+		sizeStr = ".w"
+	}
+	else if opmode == 7
+	{
+		mn = "cmpa"
+		size = 2
+		sizeStr = ".l"
+	}
+	else
+	{
+		size = sizeField
+		sizeStr = sizeSuffix(sizeField)
+	}
+
+	ea = op & 0x3F
+	eaText, used = decodeEA(ea, pc, code, size)
+
+	if mn == "cmpa"
+	{
+		ret mn + sizeStr, format("{},a{}", eaText, reg), used
+	}
+	ret mn + sizeStr, format("{},d{}", eaText, reg), used
+}
+
+fn decodeChk(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	reg = int64((op >> 9) & 7)
+	ea = op & 0x3F
+	eaText, used = decodeEA(ea, pc, code, 1)
+	ret "chk.w", format("{},d{}", eaText, reg), used
+}
+
+fn decodeCmpm(op:uint16) string, string, int64
+{
+	sizeField = int64((op >> 6) & 3)
+	sizeStr = sizeSuffix(sizeField)
+
+	regX = int64((op >> 9) & 7)
+	regY = int64(op & 7)
+
+	ret "cmpm" + sizeStr, format("(a{})+,(a{})+", regY, regX), 0
+}
+
+fn decodeTas(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	ea = op & 0x3F
+	eaText, used = decodeEA(ea, pc, code, 0)
+	ret "tas", eaText, used
+}

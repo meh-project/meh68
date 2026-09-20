@@ -1,0 +1,150 @@
+@mod disassembler
+@inc m68k
+@dot m68k
+
+fn decodeMoveGeneral(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	sizeBits = int64((op >> 12) & 0x3)
+	mn = ""
+	if sizeBits == 1
+	{
+		mn = "move.b"
+	}
+	else if sizeBits == 2
+	{
+		mn = "move.l"
+	}
+	else if sizeBits == 3
+	{
+		mn = "move.w"
+	}
+	else
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
+
+	srcEA = uint16(((op >> 3) & 0x7) << 3) | uint16(op & 0x7)
+	dstEA = uint16(((op >> 6) & 0x7) << 3) | uint16((op >> 9) & 0x7)
+	srcText, cons1 = decodeEA(srcEA, pc, code, sizeBits)
+	dstText, cons2 = decodeEA(dstEA, pc + cons1, code, sizeBits)
+	dstMode = (op >> 6) & 0x7
+
+	if dstMode == 1
+	{
+		if sizeBits == 2
+		{
+			mn = "movea.l"
+		}
+		else
+		{
+			mn = "movea.w"
+		}
+	}
+	ret mn, srcText + "," + dstText, cons1 + cons2
+}
+
+fn decodeMovem(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	isLoad = (op & 0x0400) != 0
+	size = ".w"
+	if (op & 0x0040) != 0
+	{
+		size = ".l"
+	}
+
+	ea = op & 0x3F
+	if pc + 2 > len(code)
+	{
+		ret "movem" + size, "?", 0
+	}
+	mask = ReadU16(code, pc)
+
+	eaText, used = decodeEA(ea, pc + 2, code, 0)
+	regList = movemMaskToList(mask)
+
+	if isLoad
+	{
+		ret "movem" + size, eaText + "," + regList, used + 2
+	}
+	ret "movem" + size, regList + "," + eaText, used + 2
+}
+
+fn decodeMovep(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	dataReg = int64((op >> 9) & 7)
+	addrReg = int64(op & 7)
+	opmode = int64((op >> 6) & 7)
+
+	sizeStr = ""
+	isMemToReg = false
+	if opmode == 4
+	{
+		sizeStr = ".w"
+		isMemToReg = true
+	}
+	else if opmode == 5
+	{
+		sizeStr = ".l"
+		isMemToReg = true
+	}
+	else if opmode == 6
+	{
+		sizeStr = ".w"
+		isMemToReg = false
+	}
+	else if opmode == 7
+	{
+		sizeStr = ".l"
+		isMemToReg = false
+	}
+	else
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
+
+	if pc + 2 > len(code)
+	{
+		ret "movep" + sizeStr, "?", 0
+	}
+	disp = int64(int16(ReadU16(code, pc)))
+
+	ops = ""
+	if isMemToReg
+	{
+		ops = format("({},a{}),d{}", formatDisp16(disp), addrReg, dataReg)
+	}
+	else
+	{
+		ops = format("d{},({},a{})", dataReg, formatDisp16(disp), addrReg)
+	}
+	ret "movep" + sizeStr, ops, 2
+}
+
+fn decodeMoveSystemRegister(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	if (op & 0xFFF0) == OPMOVEToUSP
+	{
+		reg = int64(op & 7)
+		if (op & 0x0008) != 0
+		{
+			ret "move.l", format("usp,a{}", reg), 0
+		}
+		ret "move.l", format("a{},usp", reg), 0
+	}
+
+	ea = op & 0x3F
+	eaText, used = decodeEA(ea, pc, code, 1)
+	if (op & 0xFFC0) == OPMOVEFromSR
+	{
+		ret "move", "sr," + eaText, used
+	}
+	if (op & 0xFFC0) == OPMOVEToCCR
+	{
+		ret "move", eaText + ",ccr", used
+	}
+	if (op & 0xFFC0) == OPMOVEToSR
+	{
+		ret "move", eaText + ",sr", used
+	}
+	ret "dc.w", format("${:04x}", op), 0
+}

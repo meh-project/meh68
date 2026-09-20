@@ -1,0 +1,380 @@
+@mod disassembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+fn sizeSuffix(bits:int64) string
+{
+	if bits == 0
+	{
+		ret ".b"
+	}
+	if bits == 1
+	{
+		ret ".w"
+	}
+	if bits == 2
+	{
+		ret ".l"
+	}
+	ret ""
+}
+
+fn isDigit(c:byte) bool
+{
+	ret c >= byte('0') and c <= byte('9')
+}
+
+fn isHexDigit(c:byte) bool
+{
+	ret isDigit(c) or (c >= byte('a') and c <= byte('f')) or (c >= byte('A') and c <= byte('F'))
+}
+
+fn formatDisp8(v:int64) string
+{
+	ret format("{}", v)
+}
+
+fn formatDisp16(v:int64) string
+{
+	ret format("{}", v)
+}
+
+fn formatDisp(v:int64) string
+{
+	if v >= 0
+	{
+		ret format("+{}", v)
+	}
+	ret format("{}", v)
+}
+
+fn formatRegRange(prefix:string, regs:[]int64) []string
+{
+	parts = new([]string)
+	if len(regs) == 0
+	{
+		ret parts
+	}
+	start = regs[0]
+	end = regs[0]
+	for i = 1; i < len(regs); i += 1
+	{
+		if regs[i] == end + 1
+		{
+			end = regs[i]
+		}
+		else
+		{
+			if start == end
+			{
+				parts.append(format("{}{}", prefix, start))
+			}
+			else
+			{
+				parts.append(format("{}{}-{}{}", prefix, start, prefix, end))
+			}
+			start = regs[i]
+			end = regs[i]
+		}
+	}
+	if start == end
+	{
+		parts.append(format("{}{}", prefix, start))
+	}
+	else
+	{
+		parts.append(format("{}{}-{}{}", prefix, start, prefix, end))
+	}
+	ret parts
+}
+
+fn movemMaskToList(mask:uint16) string
+{
+	m = int64(mask)
+	dRegs = new([]int64)
+	aRegs = new([]int64)
+	for i = 0; i < 8; i += 1
+	{
+		if (m & (1 << i)) != 0
+		{
+			dRegs.append(i)
+		}
+		if (m & (1 << (i + 8))) != 0
+		{
+			aRegs.append(i)
+		}
+	}
+
+	parts = new([]string)
+	if len(dRegs) > 0
+	{
+		for p = formatRegRange("d", dRegs)
+		{
+			parts.append(p)
+		}
+	}
+	if len(aRegs) > 0
+	{
+		for p = formatRegRange("a", aRegs)
+		{
+			parts.append(p)
+		}
+	}
+	ret strings.Join(parts, "/")
+}
+
+fn readImmediateBySize(code:[]byte, pc:int64, size:int64) string, int64
+{
+	n = len(code)
+	if size == 0
+	{
+		if pc + 2 > n
+		{
+			ret "#<trunc>", 0
+		}
+		val = int64(int8(code[pc + 1]))
+		ret format("#{}", val), 2
+	}
+	if size == 1
+	{
+		if pc + 2 > n
+		{
+			ret "#<trunc>", 0
+		}
+		w = int64(int16(ReadU16(code, pc)))
+		if w >= 0 and w <= 255
+		{
+			ret format("#{}", w), 2
+		}
+		ret format("#${:x}", uint16(w & 0xFFFF)), 2
+	}
+	if size == 2
+	{
+		if pc + 4 > n
+		{
+			ret "#<trunc>", 0
+		}
+		l = ReadU32(code, pc)
+		ret format("#${:x}", l), 4
+	}
+	ret "#?", 0
+}
+
+fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
+{
+	mode = int64((ea >> 3) & 7)
+	reg = int64(ea & 7)
+
+	if mode == 0
+	{
+		ret format("d{}", reg), 0
+	}
+	if mode == 1
+	{
+		ret format("a{}", reg), 0
+	}
+	if mode == 2
+	{
+		ret format("(a{})", reg), 0
+	}
+	if mode == 3
+	{
+		ret format("(a{})+", reg), 0
+	}
+	if mode == 4
+	{
+		ret format("-(a{})", reg), 0
+	}
+	if mode == 5
+	{
+		if pc + 2 > len(code)
+		{
+			ret format("?,a{}", reg), 0
+		}
+		disp = int64(int16(ReadU16(code, pc)))
+		ret format("{}(a{})", formatDisp16(disp), reg), 2
+	}
+	if mode == 6
+	{
+		if pc + 2 > len(code)
+		{
+			ret format("?,a{},x?", reg), 0
+		}
+		ext = ReadU16(code, pc)
+		disp = int64(int8(byte(ext & 0xFF)))
+		idx = int64((ext >> 12) & 7)
+		sizeChar = "w"
+		if (ext & 0x0800) != 0
+		{
+			sizeChar = "l"
+		}
+		regType = "d"
+		if (ext & 0x8000) != 0
+		{
+			regType = "a"
+		}
+		ret format("{}(a{},{}{}.{})", formatDisp8(disp), reg, regType, idx, sizeChar), 2
+	}
+
+	if reg == 0
+	{
+		if pc + 2 > len(code)
+		{
+			ret "(?.w)", 0
+		}
+		addr = ReadU16(code, pc)
+		ret format("${:x}.w", addr), 2
+	}
+	if reg == 1
+	{
+		if pc + 4 > len(code)
+		{
+			ret "(?.l)", 0
+		}
+		addr = ReadU32(code, pc)
+		ret format("${:x}.l", addr), 4
+	}
+	if reg == 2
+	{
+		if pc + 2 > len(code)
+		{
+			ret "(?,pc)", 0
+		}
+		disp = int64(int16(ReadU16(code, pc)))
+		ret format("({},pc)", formatDisp16(disp)), 2
+	}
+	if reg == 3
+	{
+		if pc + 2 > len(code)
+		{
+			ret "?,pc,xn", 0
+		}
+		ext = ReadU16(code, pc)
+		disp = int64(int8(byte(ext & 0xFF)))
+		idx = int64((ext >> 12) & 7)
+		sizeChar = "w"
+		if (ext & 0x0800) != 0
+		{
+			sizeChar = "l"
+		}
+		regType = "d"
+		if (ext & 0x8000) != 0
+		{
+			regType = "a"
+		}
+		ret format("{}(pc,{}{}.{})", formatDisp8(disp), regType, idx, sizeChar), 2
+	}
+	if reg == 4
+	{
+		rw, re = readImmediateBySize(code, pc, size)
+		ret rw, re
+	}
+
+	ret format("(ea mode={} reg={})", mode, reg), 0
+}
+
+fn Decode(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	rw, r2, r3 = decode(op, pc, code)
+	ret rw, r2, r3
+}
+
+fn DecodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
+{
+	rw, re = decodeEA(ea, pc, code, size)
+	ret rw, re
+}
+
+fn labelName(addr:int64, labelType:LabelType) string
+{
+	prefix = "loc_"
+	if labelType == LabelType.SubroutineEntry
+	{
+		prefix = "sub_"
+	}
+	ret format("{}{:04X}", prefix, addr)
+}
+
+fn normalizeMovepForAssembly(s:string) string
+{
+	if len(s) == 0
+	{
+		ret s
+	}
+	out = strings.Replace(s, "( ", "(")
+	i = 0
+	for i < len(out)
+	{
+		if out[i] == byte('(')
+		{
+			j = i + 1
+			for j < len(out) and out[j] != byte(')')
+			{
+				j += 1
+			}
+			if j < len(out) and out[j] == byte(')')
+			{
+				token = strings.Substring(out, i + 1, j - (i + 1))
+				parts = strings.Split(token, ",")
+				if len(parts) == 2 and strings.HasPrefix(strings.Trim(parts[1]), "a")
+				{
+					repl = parts[0] + "(" + strings.Trim(parts[1]) + ")"
+					out = strings.Substring(out, 0, i) + repl + strings.Substring(out, j + 1, len(out) - (j + 1))
+					i = 0
+					continue
+				}
+			}
+		}
+		i += 1
+	}
+	ret out
+}
+
+fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32]LabelType) string
+{
+	out = ""
+	i = 0
+	for i < len(operands)
+	{
+		if operands[i] == byte('(')
+		{
+			j = i + 1
+			neg = false
+			if j < len(operands) and operands[j] == byte('-')
+			{
+				neg = true
+				j += 1
+			}
+			k = j
+			for k < len(operands) and isDigit(operands[k])
+			{
+				k += 1
+			}
+			if k > j and k + 3 < len(operands) and
+				operands[k] == byte(',') and operands[k + 1] == byte('p') and
+				operands[k + 2] == byte('c') and operands[k + 3] == byte(')')
+			{
+				num, pok = parseInt(strings.Substring(operands, j, k - j))
+				if neg
+				{
+					num = -num
+				}
+				target = uint32(instrAddr + 2 + num)
+				lt, ok = labels[target]
+				if !ok
+				{
+					lt = LabelType.JumpTarget
+					labels[target] = lt
+				}
+				out = out + labelName(int64(target), lt)
+				i = k + 4
+				continue
+			}
+		}
+		out = out + strings.Substring(operands, i, 1)
+		i += 1
+	}
+	ret out
+}

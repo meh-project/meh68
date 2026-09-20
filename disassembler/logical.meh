@@ -1,0 +1,157 @@
+@mod disassembler
+@inc m68k
+@dot m68k
+
+fn decodeImmediateLogical(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	sizeBits = int64((op >> 6) & 0x3)
+	mn = ""
+	hi = op & 0xFF00
+	if hi == 0x0000
+	{
+		mn = "ori"
+	}
+	else if hi == 0x0200
+	{
+		mn = "andi"
+	}
+	else if hi == 0x0400
+	{
+		mn = "subi"
+	}
+	else if hi == 0x0600
+	{
+		mn = "addi"
+	}
+	else if hi == 0x0A00
+	{
+		mn = "eori"
+	}
+	else if hi == 0x0C00
+	{
+		mn = "cmpi"
+	}
+	else
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
+
+	immText, immUsed = readImmediateBySize(code, pc, sizeBits)
+	ea = op & 0x3F
+	eaText, eaUsed = decodeEA(ea, pc + immUsed, code, sizeBits)
+
+	ret mn + sizeSuffix(sizeBits), immText + "," + eaText, immUsed + eaUsed
+}
+
+fn decodeLogical(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	mn = ""
+	hi = op & 0xF000
+	if hi == OPAND
+	{
+		mn = "and"
+	}
+	else if hi == OPOR
+	{
+		mn = "or"
+	}
+	else if hi == 0xB000
+	{
+		mn = "eor"
+	}
+	else
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
+
+	size = int64((op >> 6) & 3)
+	sizeStr = sizeSuffix(size)
+	dir = (op & 0x0100) != 0
+	reg = int64((op >> 9) & 7)
+	ea = op & 0x3F
+	eaText, used = decodeEA(ea, pc, code, size)
+
+	if dir
+	{
+		ret mn + sizeStr, format("d{},{}", reg, eaText), used
+	}
+	ret mn + sizeStr, format("{},d{}", eaText, reg), used
+}
+
+fn decodeExg(op:uint16) string, string, int64
+{
+	regX = int64((op >> 9) & 7)
+	regY = int64(op & 7)
+	opmode = int64((op >> 3) & 0x1F)
+
+	ops = ""
+	if opmode == 8
+	{
+		ops = format("d{},d{}", regX, regY)
+	}
+	else if opmode == 9
+	{
+		ops = format("a{},a{}", regX, regY)
+	}
+	else if opmode == 17
+	{
+		ops = format("d{},a{}", regX, regY)
+	}
+	else
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
+
+	ret "exg", ops, 0
+}
+
+fn decodeImmediateToSystemRegister(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	mn = ""
+	reg = ""
+	size:int64 = 0
+
+	if op == OPANDItoCCR
+	{
+		mn = "andi"
+		reg = "ccr"
+		size = 0
+	}
+	else if op == OPORItoCCR
+	{
+		mn = "ori"
+		reg = "ccr"
+		size = 0
+	}
+	else if op == OPEORItoCCR
+	{
+		mn = "eori"
+		reg = "ccr"
+		size = 0
+	}
+	else if op == OPANDItoSR
+	{
+		mn = "andi"
+		reg = "sr"
+		size = 1
+	}
+	else if op == OPORItoSR
+	{
+		mn = "ori"
+		reg = "sr"
+		size = 1
+	}
+	else if op == OPEORItoSR
+	{
+		mn = "eori"
+		reg = "sr"
+		size = 1
+	}
+	else
+	{
+		ret "dc.w", format("${:04x}", op), 0
+	}
+
+	immText, used = readImmediateBySize(code, pc, size)
+	ret mn, immText + "," + reg, used
+}

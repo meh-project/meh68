@@ -1,0 +1,34 @@
+@mod disassembler
+@inc strings
+@dot strings
+
+fn parseAbsoluteAddress(op:string) int64
+{
+	if op == ""
+	{
+		ret -1
+	}
+	i = strings.IndexByte(op, byte('$'))
+	if i >= 0
+	{
+		j = i + 1
+		for j < len(op) and isHexDigit(op[j])
+		{
+			j += 1
+		}
+		if j > i + 1
+		{
+			v, ok = parseInt("0x" + strings.Substring(op, i + 1, j - (i + 1)))
+			if ok
+			{
+				ret v
+			}
+		}
+	}
+	v, ok = parseInt(strings.TrimCut(op, " ()"))
+	if ok
+	{
+		ret v
+	}
+	ret -1
+}

@@ -1,4 +1,53 @@
+@mod main
+@inc args
+@dot args
+@inc os
+@inc disassembler
+
 fn main()
 {
-	println("dis68: disassembler not yet implemented")
+	root = new Command("dis68", "Disassemble a flat MC68000 big-endian binary")
+	root.addPos("INPUT", "Binary file to disassemble", true)
+	root.addStr("o", "out", "Write disassembly to file (default: stdout)", "")
+
+	root.setHandler(fn (opt:ArgParser, rest:[]string) error
+	{
+		input = opt.getPosStr("INPUT")
+		if input == ""
+		{
+			ret error("no input file specified")
+		}
+
+		text, derr = disassembler.DisassembleFile(input)
+		if derr != nil
+		{
+			ret derr
+		}
+
+		outFile = opt.getStr("o")
+		if outFile != ""
+		{
+			werr = os.Writefile(outFile, text)
+			if werr != nil
+			{
+				ret werr
+			}
+			println("Disassembly written to {}", outFile)
+			ret nil
+		}
+
+		print(text)
+		ret nil
+	})
+
+	e = RunApp(root, argv)
+	if e != nil
+	{
+		if e.str() == "a command is required"
+		{
+			ret
+		}
+		println("dis68: {}", e)
+		exit(1)
+	}
 }

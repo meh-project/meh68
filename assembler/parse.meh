@@ -488,7 +488,7 @@ extend class Assembler
 			(strings.HasSuffix(low, ").w") or strings.HasSuffix(low, ").l"))
 		{
 			sz = low[len(low) - 1]
-			inner = strings.Substring(s, (1), (len(s) - 4) - (1))
+			inner = strings.Substring(s, (1), (len(s) - 3) - (1))
 			val, err = self.parseConstant(inner)
 			if err != nil
 			{
