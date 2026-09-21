@@ -83,17 +83,11 @@ extend class Assembler
 		if dst.mode == ModeAddr
 		{
 			opword:int64 = 0
-			if mn.size == Size.Word
+			match mn.size
 			{
-				opword = 0x3040
-			}
-			else if mn.size == Size.Long
-			{
-				opword = 0x2040
-			}
-			else
-			{
-				ret new([]uint16), error("MOVEA only supports .W or .L sizes")
+				case Size.Word: opword = 0x3040
+				case Size.Long: opword = 0x2040
+				default: ret new([]uint16), error("MOVEA only supports .W or .L sizes")
 			}
 
 			srcBits, srcExt, err = self.encodeEA(src, mn.size)
@@ -108,21 +102,12 @@ extend class Assembler
 		}
 
 		opword:int64 = int64(OPMOVE)
-		if mn.size == Size.Byte
+		match mn.size
 		{
-			opword |= 0x1000
-		}
-		else if mn.size == Size.Word
-		{
-			opword |= 0x3000
-		}
-		else if mn.size == Size.Long
-		{
-			opword |= 0x2000
-		}
-		else
-		{
-			ret new([]uint16), error("unsupported MOVE size")
+			case Size.Byte: opword |= 0x1000
+			case Size.Word: opword |= 0x3000
+			case Size.Long: opword |= 0x2000
+			default: ret new([]uint16), error("unsupported MOVE size")
 		}
 
 		srcBits, srcExt, err = self.encodeEA(src, mn.size)

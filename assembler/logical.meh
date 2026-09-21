@@ -145,26 +145,16 @@ extend class Assembler
 		}
 
 		opword:int64 = int64(OPEOR)
-		sz = mn.size
-		if sz == Size.Invalid
+		match mn.size
 		{
-			sz = Size.Word
-		}
-		if sz == Size.Byte
-		{
-			opword |= 0x0000
-		}
-		else if sz == Size.Word
-		{
-			opword |= 0x0040
-		}
-		else if sz == Size.Long
-		{
-			opword |= 0x0080
-		}
-		else
-		{
-			ret new([]uint16), error("unsupported size for EOR")
+			case Size.Byte:
+				break
+			case Size.Invalid, Size.Word:
+				opword |= 0x0040
+			case Size.Long:
+				opword |= 0x0080
+			default:
+				ret new([]uint16), error("unsupported size for EOR")
 		}
 
 		opword |= int64(src.reg) << 9

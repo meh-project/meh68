@@ -45,16 +45,14 @@ extend class Assembler
 			ret new([]uint16), error("invalid operand combination for MOVEP — must be Dx,d(An) or d(An),Dx")
 		}
 
-		if mn.size == Size.Word
+		match mn.size
 		{
-		}
-		else if mn.size == Size.Long
-		{
-			opword |= 0x0040
-		}
-		else
-		{
-			ret new([]uint16), error("MOVEP only supports .W or .L sizes")
+			case Size.Word:
+				break
+			case Size.Long:
+				opword |= 0x0040
+			default:
+				ret new([]uint16), error("MOVEP only supports .W or .L sizes")
 		}
 
 		opword |= dataReg << 9

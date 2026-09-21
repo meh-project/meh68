@@ -6,19 +6,13 @@
 
 fn sizeSuffix(bits:int64) string
 {
-	if bits == 0
+	ret match bits
 	{
-		ret ".b"
+		0: ".b"
+		1: ".w"
+		2: ".l"
+		?: ""
 	}
-	if bits == 1
-	{
-		ret ".w"
-	}
-	if bits == 2
-	{
-		ret ".l"
-	}
-	ret ""
 }
 
 fn formatSignedDisp(v:int64) string

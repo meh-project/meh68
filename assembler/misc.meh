@@ -127,17 +127,11 @@ extend class Assembler
 					ret new([]uint16), error("EXT requires a data register")
 				}
 				opword = int64(OPEXT)
-				if mn.size == Size.Word or mn.size == Size.Invalid
+				match mn.size
 				{
-					opword |= 0x0080
-				}
-				else if mn.size == Size.Long
-				{
-					opword |= 0x00C0
-				}
-				else
-				{
-					ret new([]uint16), error("EXT only supports .w and .l sizes")
+					case Size.Word, Size.Invalid: opword |= 0x0080
+					case Size.Long: opword |= 0x00C0
+					default: ret new([]uint16), error("EXT only supports .w and .l sizes")
 				}
 				opword |= int64(dst.reg)
 			}

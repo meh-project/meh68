@@ -4,42 +4,23 @@
 
 fn applyCommonSize(opword:int64, size:Size) int64, error
 {
-	s = size
-	if s == Size.Invalid
+	match size
 	{
-		s = Size.Word
+		case Size.Invalid, Size.Word: ret opword | 0x0040, nil
+		case Size.Byte: ret opword, nil
+		case Size.Long: ret opword | 0x0080, nil
+		default: ret 0, error("unsupported size for this instruction")
 	}
-	if s == Size.Byte
-	{
-		ret opword | 0x0000, nil
-	}
-	if s == Size.Word
-	{
-		ret opword | 0x0040, nil
-	}
-	if s == Size.Long
-	{
-		ret opword | 0x0080, nil
-	}
-	ret 0, error("unsupported size for this instruction")
 }
 
 fn applyAddrSize(opword:int64, size:Size) int64, error
 {
-	s = size
-	if s == Size.Invalid
+	match size
 	{
-		s = Size.Word
+		case Size.Invalid, Size.Word: ret opword | 0x00C0, nil
+		case Size.Long: ret opword | 0x01C0, nil
+		default: ret 0, error("unsupported size for this instruction")
 	}
-	if s == Size.Word
-	{
-		ret opword | 0x00C0, nil
-	}
-	if s == Size.Long
-	{
-		ret opword | 0x01C0, nil
-	}
-	ret 0, error("unsupported size for this instruction")
 }
 
 // encodeWords returns the opword followed by the extension words from
@@ -84,91 +65,46 @@ extend class Assembler
 		w:int64 = 0
 		exts:[]uint16 = new([]uint16)
 
-		if op.mode == ModeData
+		match op.mode
 		{
-			w = (int64(ModeData) << 3) | int64(op.reg)
-		}
-		else if op.mode == ModeAddr
-		{
-			w = (int64(ModeAddr) << 3) | int64(op.reg)
-		}
-		else if op.mode == ModeAddrInd
-		{
-			w = (int64(ModeAddrInd) << 3) | int64(op.reg)
-		}
-		else if op.mode == ModeAddrPostInc
-		{
-			w = (int64(ModeAddrPostInc) << 3) | int64(op.reg)
-		}
-		else if op.mode == ModeAddrPreDec
-		{
-			w = (int64(ModeAddrPreDec) << 3) | int64(op.reg)
-		}
-		else if op.mode == ModeAddrDisp
-		{
-			w = (int64(ModeAddrDisp) << 3) | int64(op.reg)
-			exts = op.extensionWords
-		}
-		else if op.mode == ModeAddrIndex
-		{
-			w = (int64(ModeAddrIndex) << 3) | int64(op.reg)
-			exts = op.extensionWords
-		}
-		else if op.mode == ModeOther
-		{
-			if op.reg == ModeAbsShort
+			case ModeData, ModeAddr, ModeAddrInd, ModeAddrPostInc, ModeAddrPreDec:
+				w = (int64(op.mode) << 3) | int64(op.reg)
+			case ModeAddrDisp, ModeAddrIndex:
 			{
-				w = (int64(ModeOther) << 3) | int64(ModeAbsShort)
+				w = (int64(op.mode) << 3) | int64(op.reg)
 				exts = op.extensionWords
 			}
-			else if op.reg == ModeAbsLong
+			case ModeOther:
 			{
-				w = (int64(ModeOther) << 3) | int64(ModeAbsLong)
-				exts = op.extensionWords
-			}
-			else if op.reg == ModePCRelative
-			{
-				w = (int64(ModeOther) << 3) | int64(ModePCRelative)
-				exts = op.extensionWords
-			}
-			else if op.reg == RegPCIndex
-			{
-				w = (int64(ModeOther) << 3) | 3
-				exts = op.extensionWords
-			}
-			else if op.reg == ModeImmediate
-			{
-				w = (int64(ModeOther) << 3) | int64(ModeImmediate)
-				val, err = self.parseConstant(op.raw)
-				if err != nil
+				match op.reg
 				{
-					ret 0, new([]uint16), error("can't parse immediate value '" + op.raw + "': " + format("{}", err))
-				}
-				if size == Size.Byte
-				{
-					exts = [uint16(val & 0xFF)]
-				}
-				else if size == Size.Word
-				{
-					exts = [uint16(val & 0xFFFF)]
-				}
-				else if size == Size.Long
-				{
-					exts = [uint16((val >> 16) & 0xFFFF), uint16(val & 0xFFFF)]
-				}
-				else
-				{
-					exts = [uint16(val & 0xFFFF)]
+					case ModeAbsShort, ModeAbsLong, ModePCRelative, RegPCIndex:
+					{
+						w = (int64(ModeOther) << 3) | int64(op.reg)
+						exts = op.extensionWords
+					}
+					case ModeImmediate:
+					{
+						w = (int64(ModeOther) << 3) | int64(ModeImmediate)
+						val, err = self.parseConstant(op.raw)
+						if err != nil
+						{
+							ret 0, new([]uint16), error("can't parse immediate value '" + op.raw + "': " + format("{}", err))
+						}
+						match size
+						{
+							case Size.Byte: exts = [uint16(val & 0xFF)]
+							case Size.Word: exts = [uint16(val & 0xFFFF)]
+							case Size.Long: exts = [uint16((val >> 16) & 0xFFFF), uint16(val & 0xFFFF)]
+							default: exts = [uint16(val & 0xFFFF)]
+						}
+					}
+					default:
+						ret 0, new([]uint16), error(format("invalid ModeOther subtype: {}", op.reg))
 				}
 			}
-			else
-			{
-				ret 0, new([]uint16), error(format("invalid ModeOther subtype: {}", op.reg))
-			}
-		}
-		else
-		{
-			ret 0, new([]uint16), error(format("unsupported addressing mode: {}", op.mode))
+			default:
+				ret 0, new([]uint16), error(format("unsupported addressing mode: {}", op.mode))
 		}
 
 		ret uint16(w & 0xFFFF), exts, nil
