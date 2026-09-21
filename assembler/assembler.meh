@@ -273,23 +273,23 @@ extend class Assembler
 
 				if isExplicitPCRel
 				{
-					if offset < -32768 or offset > 32767
+					if offset < BranchDispMin or offset > BranchDispMax
 					{
 						ret new([]uint16), error("pc-relative reference to '" + op.label + "' is out of range")
 					}
-					operands[i].extensionWords = [uint16(offset & 0xFFFF)]
+					operands[i].extensionWords = [uint16(offset & WordMask)]
 					continue
 				}
 
-				if pcRelativeAllowed(n.mnemonic, i, len(operands)) and offset >= -32768 and offset <= 32767
+				if pcRelativeAllowed(n.mnemonic, i, len(operands)) and offset >= BranchDispMin and offset <= BranchDispMax
 				{
 					operands[i].reg = ModePCRelative
-					operands[i].extensionWords = [uint16(offset & 0xFFFF)]
+					operands[i].extensionWords = [uint16(offset & WordMask)]
 				}
 				else
 				{
 					operands[i].reg = ModeAbsLong
-					operands[i].extensionWords = [uint16((target >> 16) & 0xFFFF), uint16(target & 0xFFFF)]
+					operands[i].extensionWords = [uint16((target >> 16) & WordMask), uint16(target & WordMask)]
 				}
 			}
 		}

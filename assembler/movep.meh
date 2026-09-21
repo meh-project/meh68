@@ -31,7 +31,7 @@ extend class Assembler
 		}
 		else if src.mode == ModeAddrDisp and dst.mode == ModeData
 		{
-			opword |= 0x0100
+			opword |= int64(DirectionBit)
 			dataReg = int64(dst.reg)
 			addrReg = int64(src.reg)
 			if len(src.extensionWords) == 0
@@ -58,6 +58,6 @@ extend class Assembler
 		opword |= dataReg << 9
 		opword |= addrReg
 
-		ret [uint16(opword & 0xFFFF), uint16(disp & 0xFFFF)], nil
+		ret [uint16(opword & WordMask), uint16(disp & WordMask)], nil
 	}
 }

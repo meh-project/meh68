@@ -53,7 +53,7 @@ extend class Assembler
 			ret new([]uint16), error("invalid operand combination for ABCD/SBCD: " + src.raw + ", " + dst.raw)
 		}
 
-		ret [uint16(opword & 0xFFFF)], nil
+		ret [uint16(opword & WordMask)], nil
 	}
 
 	fn assembleNbcd(operands:[]Operand) []uint16, error

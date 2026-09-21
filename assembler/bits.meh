@@ -98,7 +98,7 @@ extend class Assembler
 				ret new([]uint16), error("source of " + mn.value + " must be data register or immediate")
 			}
 
-			ret [uint16(opword & 0xFFFF)], nil
+			ret [uint16(opword & WordMask)], nil
 		}
 
 		ret new([]uint16), error(mn.value + " requires 1 or 2 operands")
@@ -131,7 +131,7 @@ extend class Assembler
 				ret new([]uint16), err
 			}
 
-			opword:int64 = 0x0800
+			opword:int64 = int64(BitManipulationStatic)
 			match mnLower
 			{
 				case "bchg": opword = 0x0840
@@ -147,7 +147,7 @@ extend class Assembler
 			opword |= int64(eaBits)
 
 			bitNum = val & (bitModulo - 1)
-			ext = [uint16(bitNum & 0x00FF)]
+			ext = [uint16(bitNum & ByteMask)]
 
 			ret encodeWords(opword, ext, eaExt), nil
 		}

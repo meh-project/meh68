@@ -6,7 +6,7 @@ fn decodeImmediateLogical(op:uint16, pc:int64, code:[]byte) string, string, int6
 {
 	sizeBits = int64((op >> 6) & 0x3)
 	mn = ""
-	hi = op & 0xFF00
+	hi = op & HighByteMask
 	if hi == 0x0000
 	{
 		mn = "ori"
@@ -37,7 +37,7 @@ fn decodeImmediateLogical(op:uint16, pc:int64, code:[]byte) string, string, int6
 	}
 
 	immText, immUsed = readImmediateBySize(code, pc, sizeBits)
-	ea = op & 0x3F
+	ea = op & EAMask
 	eaText, eaUsed = decodeEA(ea, pc + immUsed, code, sizeBits)
 
 	ret mn + sizeSuffix(sizeBits), immText + "," + eaText, immUsed + eaUsed
@@ -46,7 +46,7 @@ fn decodeImmediateLogical(op:uint16, pc:int64, code:[]byte) string, string, int6
 fn decodeLogical(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
 	mn = ""
-	hi = op & 0xF000
+	hi = op & HighNibbleMask
 	if hi == OPAND
 	{
 		mn = "and"
@@ -66,9 +66,9 @@ fn decodeLogical(op:uint16, pc:int64, code:[]byte) string, string, int64
 
 	size = int64((op >> 6) & 3)
 	sizeStr = sizeSuffix(size)
-	dir = (op & 0x0100) != 0
+	dir = (op & DirectionBit) != 0
 	reg = int64((op >> 9) & 7)
-	ea = op & 0x3F
+	ea = op & EAMask
 	eaText, used = decodeEA(ea, pc, code, size)
 
 	if dir
@@ -82,7 +82,7 @@ fn decodeExg(op:uint16) string, string, int64
 {
 	regX = int64((op >> 9) & 7)
 	regY = int64(op & 7)
-	opmode = int64((op >> 3) & 0x1F)
+	opmode = int64((op >> 3) & FiveBitMask)
 
 	ops = ""
 	if opmode == 8

@@ -12,7 +12,7 @@ fn assembleMoveToUsp(src:Operand) []uint16, error
 	}
 	opword:int64 = int64(OPMOVEToUSP)
 	opword |= int64(src.reg)
-	ret [uint16(opword & 0xFFFF)], nil
+	ret [uint16(opword & WordMask)], nil
 }
 
 fn assembleMoveFromUsp(dst:Operand) []uint16, error
@@ -23,7 +23,7 @@ fn assembleMoveFromUsp(dst:Operand) []uint16, error
 	}
 	opword:int64 = int64(OPMOVEFromUSP)
 	opword |= int64(dst.reg)
-	ret [uint16(opword & 0xFFFF)], nil
+	ret [uint16(opword & WordMask)], nil
 }
 
 fn assembleLogicImmediateToSr(baseOpcode:int64, src:Operand, opname:string) []uint16, error
@@ -37,7 +37,7 @@ fn assembleLogicImmediateToSr(baseOpcode:int64, src:Operand, opname:string) []ui
 		ret new([]uint16), error(opname + " missing immediate data")
 	}
 
-	words = [uint16(baseOpcode & 0xFFFF)]
+	words = [uint16(baseOpcode & WordMask)]
 	for e = src.extensionWords
 	{
 		words.append(e)

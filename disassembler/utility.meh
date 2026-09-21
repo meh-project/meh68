@@ -127,7 +127,7 @@ fn readImmediateBySize(code:[]byte, pc:int64, size:int64) string, int64
 		{
 			ret format("#{}", w), 2
 		}
-		ret format("#${:x}", uint16(w & 0xFFFF)), 2
+		ret format("#${:x}", uint16(w & WordMask)), 2
 	}
 	if size == 2
 	{
@@ -182,15 +182,15 @@ fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 			ret format("?,a{},x?", reg), 0
 		}
 		ext = ReadU16(code, pc)
-		disp = int64(int8(byte(ext & 0xFF)))
+		disp = int64(int8(byte(ext)))
 		idx = int64((ext >> 12) & 7)
 		sizeChar = "w"
-		if (ext & 0x0800) != 0
+		if (ext & BitManipulationStatic) != 0
 		{
 			sizeChar = "l"
 		}
 		regType = "d"
-		if (ext & 0x8000) != 0
+		if (ext & SignBit16) != 0
 		{
 			regType = "a"
 		}
@@ -231,15 +231,15 @@ fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 			ret "?,pc,xn", 0
 		}
 		ext = ReadU16(code, pc)
-		disp = int64(int8(byte(ext & 0xFF)))
+		disp = int64(int8(byte(ext)))
 		idx = int64((ext >> 12) & 7)
 		sizeChar = "w"
-		if (ext & 0x0800) != 0
+		if (ext & BitManipulationStatic) != 0
 		{
 			sizeChar = "l"
 		}
 		regType = "d"
-		if (ext & 0x8000) != 0
+		if (ext & SignBit16) != 0
 		{
 			regType = "a"
 		}

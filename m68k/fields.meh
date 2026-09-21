@@ -1,0 +1,27 @@
+@mod m68k
+
+// Bit-field masks for instruction words. WordMask and ByteMask are int64
+// because the assembler masks int64 opwords and values; the rest are
+// uint16 because the disassembler masks uint16 instruction words.
+const WordMask:int64 = 0xFFFF
+const ByteMask:int64 = 0x00FF
+const HighByteMask:uint16 = 0xFF00
+const HighNibbleMask:uint16 = 0xF000
+const OpcodeMask:uint16 = 0xFFC0
+const EAMask:uint16 = 0x003F
+const RegMask:uint16 = 0x0007
+const FiveBitMask:uint16 = 0x001F
+const OpcodeSubMask:uint16 = 0x00F8
+const SignBit16:uint16 = 0x8000
+const BitManipulationStatic:uint16 = 0x0800
+const DirectionBit:uint16 = 0x0100
+
+// Effective-address size-field encodings.
+const SizeFieldWord:int64 = 0x0040
+const SizeFieldLong:int64 = 0x0080
+const AddrSizeWord:int64 = 0x00C0
+const AddrSizeLong:int64 = 0x01C0
+
+// Branch displacement limits.
+const BranchDispMin:int64 = -32768
+const BranchDispMax:int64 = 32767

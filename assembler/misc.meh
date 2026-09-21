@@ -90,7 +90,7 @@ extend class Assembler
 			ret new([]uint16), error("invalid operand combination for EXG")
 		}
 		opword |= (int64(op1.reg) << 9) | int64(op2.reg)
-		ret [uint16(opword & 0xFFFF)], nil
+		ret [uint16(opword & WordMask)], nil
 	}
 
 	fn assembleMiscOneOp(mn:Mnemonic, operands:[]Operand) []uint16, error

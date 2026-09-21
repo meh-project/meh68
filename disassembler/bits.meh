@@ -11,11 +11,11 @@ fn decodeBitManipulation(op:uint16, pc:int64, code:[]byte) string, string, int64
 	mnBases = ["btst", "bchg", "bclr", "bset"]
 	mnBase = mnBases[opType]
 
-	if (op & 0xFF00) == 0x0800
+	if (op & HighByteMask) == BitManipulationStatic
 	{
 		immText, immUsed = readImmediateBySize(code, pc, 0)
 		used += immUsed
-		ea = op & 0x3F
+		ea = op & EAMask
 
 		size:int64 = 0
 		if (ea >> 3) == 0
@@ -35,7 +35,7 @@ fn decodeBitManipulation(op:uint16, pc:int64, code:[]byte) string, string, int64
 	}
 
 	reg = int64((op >> 9) & 7)
-	ea = op & 0x3F
+	ea = op & EAMask
 
 	size:int64 = 0
 	sizeStr = ""

@@ -76,8 +76,8 @@ extend class Assembler
 			}
 			opword:int64 = int64(OPMOVEQ)
 			opword |= int64(dst.reg) << 9
-			opword |= val & 0x00FF
-			ret [uint16(opword & 0xFFFF)], nil
+			opword |= val & ByteMask
+			ret [uint16(opword & WordMask)], nil
 		}
 
 		if dst.mode == ModeAddr
@@ -134,7 +134,7 @@ extend class Assembler
 					offset = target - pc - 2
 					if len(srcExt) > 0
 					{
-						srcExt[0] = uint16(offset & 0xFFFF)
+						srcExt[0] = uint16(offset & WordMask)
 					}
 				}
 			}

@@ -1,5 +1,10 @@
 @mod m68k
 
+const HexBytesPerLine:int64 = 16
+const HexGroupGap:int64 = 8
+const PrintableMin:byte = 32
+const PrintableMax:byte = 126
+
 fn ReadU16(code:[]byte, off:int64) uint16
 {
 	if off < 0 or off + 2 > len(code)
@@ -37,9 +42,9 @@ fn Hexdump(data:[]byte)
 	{
 		print("{:08x}  ", i)
 		j = 0
-		for j < 16
+		for j < HexBytesPerLine
 		{
-			if j == 8
+			if j == HexGroupGap
 			{
 				print(" ")
 			}
@@ -54,7 +59,7 @@ fn Hexdump(data:[]byte)
 			j += 1
 		}
 		print(" |")
-		end = i + 16
+		end = i + HexBytesPerLine
 		if end > len(data)
 		{
 			end = len(data)
@@ -63,7 +68,7 @@ fn Hexdump(data:[]byte)
 		for k < end
 		{
 			b = data[k]
-			if b >= 32 and b <= 126
+			if b >= PrintableMin and b <= PrintableMax
 			{
 				print("{:c}", b)
 			}
@@ -74,6 +79,6 @@ fn Hexdump(data:[]byte)
 			k += 1
 		}
 		println("|")
-		i += 16
+		i += HexBytesPerLine
 	}
 }

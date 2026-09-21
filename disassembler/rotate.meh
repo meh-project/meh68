@@ -2,7 +2,7 @@
 
 fn decodeShiftRotateGeneric(op:uint16) string, string, int64
 {
-	isLeft = (op & 0x0100) != 0
+	isLeft = (op & DirectionBit) != 0
 
 	opType = int64((op >> 3) & 3)
 	if isLeft

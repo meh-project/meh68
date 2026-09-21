@@ -70,7 +70,7 @@ extend class Assembler
 		}
 		else
 		{
-			opword |= 0x0100
+			opword |= int64(DirectionBit)
 			opword |= int64(src.reg) << 9
 			eaBits, eaExt, err = self.encodeEA(dst, mn.size)
 		}
@@ -112,7 +112,7 @@ extend class Assembler
 		}
 		else
 		{
-			opword |= 0x0100
+			opword |= int64(DirectionBit)
 			opword |= int64(src.reg) << 9
 			eaBits, eaExt, err = self.encodeEA(dst, mn.size)
 		}
@@ -144,17 +144,10 @@ extend class Assembler
 			ret new([]uint16), error("source of EOR must be a data register")
 		}
 
-		opword:int64 = int64(OPEOR)
-		match mn.size
+		opword, err = applyCommonSize(int64(OPEOR), mn.size)
+		if err != nil
 		{
-			case Size.Byte:
-				break
-			case Size.Invalid, Size.Word:
-				opword |= 0x0040
-			case Size.Long:
-				opword |= 0x0080
-			default:
-				ret new([]uint16), error("unsupported size for EOR")
+			ret new([]uint16), error("unsupported size for EOR")
 		}
 
 		opword |= int64(src.reg) << 9

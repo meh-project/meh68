@@ -60,8 +60,8 @@ fn decodeBranch(op:uint16, pc:int64, code:[]byte) string, string, int64
 		name = "b" + condName(cond)
 	}
 
-	disp8 = int64(op & 0xFF)
-	if disp8 != 0x00 and disp8 != 0xFF
+	disp8 = int64(op) & ByteMask
+	if disp8 != 0x00 and disp8 != ByteMask
 	{
 		val = int64(int8(byte(disp8)))
 		ret name, formatDisp(val), 0
@@ -93,7 +93,7 @@ fn decodeJmpJsr(op:uint16, pc:int64, code:[]byte) string, string, int64
 		mn = "jmp"
 	}
 
-	ea = op & 0x3F
+	ea = op & EAMask
 	size:int64 = 1
 	if (ea >> 3) == 7
 	{
@@ -112,7 +112,7 @@ fn decodeScc(op:uint16, pc:int64, code:[]byte) string, string, int64
 	cond = int64((op >> 8) & 0xF)
 	mn = "s" + condName(cond)
 
-	ea = op & 0x3F
+	ea = op & EAMask
 	eaText, used = decodeEA(ea, pc, code, 0)
 	ret mn, eaText, used
 }

@@ -93,9 +93,9 @@ extend class Assembler
 		{
 			if mn.value == "jmp"
 			{
-				ret [uint16(0x4EF9), uint16((target >> 16) & 0xFFFF), uint16(target & 0xFFFF)], nil
+				ret [uint16(0x4EF9), uint16((target >> 16) & WordMask), uint16(target & WordMask)], nil
 			}
-			ret [uint16(0x4EB9), uint16((target >> 16) & 0xFFFF), uint16(target & 0xFFFF)], nil
+			ret [uint16(0x4EB9), uint16((target >> 16) & WordMask), uint16(target & WordMask)], nil
 		}
 
 		opword:int64 = int64(OPJSR)
@@ -145,15 +145,15 @@ extend class Assembler
 			{
 				ret new([]uint16), error(format("short branch to '{}' out of range ({})", label, offset))
 			}
-			baseOpcode |= uint16(offset & 0xFF)
+			baseOpcode |= uint16(offset & ByteMask)
 			ret [baseOpcode], nil
 		}
 
-		if offset < -32768 or offset > 32767
+		if offset < BranchDispMin or offset > BranchDispMax
 		{
 			ret new([]uint16), error(format("branch to '{}' out of range ({})", label, offset))
 		}
-		ret [baseOpcode, uint16(offset & 0xFFFF)], nil
+		ret [baseOpcode, uint16(offset & WordMask)], nil
 	}
 
 	fn assembleScc(mn:Mnemonic, operands:[]Operand) []uint16, error
@@ -221,11 +221,11 @@ extend class Assembler
 		}
 
 		offset = target - (pc + 2)
-		if offset < -32768 or offset > 32767
+		if offset < BranchDispMin or offset > BranchDispMax
 		{
 			ret new([]uint16), error("branch target out of range for dbcc")
 		}
 
-		ret [uint16(opword & 0xFFFF), uint16(offset & 0xFFFF)], nil
+		ret [uint16(opword & WordMask), uint16(offset & WordMask)], nil
 	}
 }

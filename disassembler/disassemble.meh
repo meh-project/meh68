@@ -406,7 +406,7 @@ fn DisassembleFile(path:string) string, error
 
 fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
-	if (op & 0xFF00) == 0x4E00
+	if (op & HighByteMask) == 0x4E00
 	{
 		if (op & 0xFFF0) == OPMOVEToUSP or (op & 0xFFF0) == OPMOVEFromUSP
 		{
@@ -458,12 +458,12 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 			vec = int64(op & 0xF)
 			ret "trap", format("#{}", vec), 0
 		}
-		if (op & 0xFFC0) == OPJSR
+		if (op & OpcodeMask) == OPJSR
 		{
 			rw, r2, r3 = decodeJmpJsr(op, pc, code)
 			ret rw, r2, r3
 		}
-		if (op & 0xFFC0) == OPJMP
+		if (op & OpcodeMask) == OPJMP
 		{
 			rw, r2, r3 = decodeJmpJsr(op, pc, code)
 			ret rw, r2, r3
@@ -487,25 +487,25 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		ret rw, r2, r3
 	}
 
-	if (op & 0xFF00) == OPORI or (op & 0xFF00) == OPANDI or (op & 0xFF00) == OPSUBI or
-		(op & 0xFF00) == OPADDI or (op & 0xFF00) == OPEORI or (op & 0xFF00) == OPCMPI
+	if (op & HighByteMask) == OPORI or (op & HighByteMask) == OPANDI or (op & HighByteMask) == OPSUBI or
+		(op & HighByteMask) == OPADDI or (op & HighByteMask) == OPEORI or (op & HighByteMask) == OPCMPI
 	{
 		rw, r2, r3 = decodeImmediateLogical(op, pc, code)
 		ret rw, r2, r3
 	}
 
-	if (op & 0xFF00) == 0x0800
+	if (op & HighByteMask) == BitManipulationStatic
 	{
 		rw, r2, r3 = decodeBitManipulation(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & 0xF000) == 0 and (op & 0x0100) != 0
+	if (op & HighNibbleMask) == 0 and (op & DirectionBit) != 0
 	{
 		rw, r2, r3 = decodeBitManipulation(op, pc, code)
 		ret rw, r2, r3
 	}
 
-	hi = op & 0xF000
+	hi = op & HighNibbleMask
 	if (op & 0xF0C8) == OPDBcc
 	{
 		rw, r2, r3 = decodeDbcc(op, pc, code)
@@ -519,7 +519,7 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 	if hi == OPMOVEQ
 	{
 		reg = int64((op >> 9) & 7)
-		imm8 = int64(int8(byte(op & 0xFF)))
+		imm8 = int64(int8(byte(op)))
 		ret "moveq", format("#{},d{}", imm8, reg), 0
 	}
 	if (op & 0xC000) == OPMOVE
@@ -541,19 +541,19 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		}
 		size = int64((op >> 6) & 3)
 		sizeStr = sizeSuffix(size)
-		ea = op & 0x3F
+		ea = op & EAMask
 		eaText, used = decodeEA(ea, pc, code, size)
-		if (op & 0x0100) != 0
+		if (op & DirectionBit) != 0
 		{
 			ret "subq" + sizeStr, format("#{},{}", imm, eaText), used
 		}
 		ret "addq" + sizeStr, format("#{},{}", imm, eaText), used
 	}
-	if (op & 0xF000) == OPAND
+	if (op & HighNibbleMask) == OPAND
 	{
 		if (op & 0xF100) == 0xC100
 		{
-			opmode = int64((op >> 3) & 0x1F)
+			opmode = int64((op >> 3) & FiveBitMask)
 			if opmode == 9 or opmode == 17
 			{
 				rw, r2, r3 = decodeExg(op)
@@ -578,7 +578,7 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		rw, r2, r3 = decodeLogical(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & 0xF000) == OPOR
+	if (op & HighNibbleMask) == OPOR
 	{
 		if (op & 0xF0C0) == OPDIVU or (op & 0xF0C0) == OPDIVS
 		{
@@ -588,24 +588,24 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		rw, r2, r3 = decodeLogical(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & 0xF000) == 0xD000
+	if (op & HighNibbleMask) == 0xD000
 	{
 		rw, r2, r3 = decodeAdd(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & 0xF000) == 0x9000
+	if (op & HighNibbleMask) == 0x9000
 	{
 		rw, r2, r3 = decodeSub(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & 0xF000) == 0xB000
+	if (op & HighNibbleMask) == 0xB000
 	{
 		if (op & 0xF138) == 0xB108
 		{
 			rw, r2, r3 = decodeCmpm(op)
 			ret rw, r2, r3
 		}
-		if (op & 0x0100) == 0 and (op & 0x00C0) != 0
+		if (op & DirectionBit) == 0 and (op & 0x00C0) != 0
 		{
 			if (op & 0x01F8) == 0x0180
 			{
@@ -616,28 +616,28 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		rw, r2, r3 = decodeCmp(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & 0xFFC0) == OPMOVEFromSR or (op & 0xFFC0) == OPMOVEToCCR or (op & 0xFFC0) == OPMOVEToSR
+	if (op & OpcodeMask) == OPMOVEFromSR or (op & OpcodeMask) == OPMOVEToCCR or (op & OpcodeMask) == OPMOVEToSR
 	{
 		rw, r2, r3 = decodeMoveSystemRegister(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & 0xFF00) == OPNEGX or (op & 0xFF00) == OPCLR or
-		(op & 0xFF00) == OPNEG or (op & 0xFF00) == OPNOT
+	if (op & HighByteMask) == OPNEGX or (op & HighByteMask) == OPCLR or
+		(op & HighByteMask) == OPNEG or (op & HighByteMask) == OPNOT
 	{
 		rw, r2, r3 = decodeSingleOperand(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & 0xFFC0) == OPTAS
+	if (op & OpcodeMask) == OPTAS
 	{
 		rw, r2, r3 = decodeTas(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & 0xFF00) == OPTST and (op & 0xFFC0) != 0x4AC0
+	if (op & HighByteMask) == OPTST and (op & OpcodeMask) != 0x4AC0
 	{
 		rw, r2, r3 = decodeSingleOperand(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & 0xFFC0) == OPNBCD
+	if (op & OpcodeMask) == OPNBCD
 	{
 		rw, r2, r3 = decodeSingleOperand(op, pc, code)
 		ret rw, r2, r3
@@ -667,16 +667,16 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		rw, r2, r3 = decodeShiftRotateGeneric(op)
 		ret rw, r2, r3
 	}
-	if (op & 0xFFC0) == OPPEA
+	if (op & OpcodeMask) == OPPEA
 	{
-		ea = op & 0x3F
+		ea = op & EAMask
 		ops, used = decodeEA(ea, pc, code, 1)
 		ret "pea", ops, used
 	}
 	if (op & 0xF1C0) == OPLEA
 	{
 		reg = int64((op >> 9) & 7)
-		ea = op & 0x3F
+		ea = op & EAMask
 		ops, used = decodeEA(ea, pc, code, 0)
 		ret "lea", format("{},a{}", ops, reg), used
 	}

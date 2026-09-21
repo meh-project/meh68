@@ -6,9 +6,9 @@ fn applyCommonSize(opword:int64, size:Size) int64, error
 {
 	match size
 	{
-		case Size.Invalid, Size.Word: ret opword | 0x0040, nil
+		case Size.Invalid, Size.Word: ret opword | SizeFieldWord, nil
 		case Size.Byte: ret opword, nil
-		case Size.Long: ret opword | 0x0080, nil
+		case Size.Long: ret opword | SizeFieldLong, nil
 		default: ret 0, error("unsupported size for this instruction")
 	}
 }
@@ -17,8 +17,8 @@ fn applyAddrSize(opword:int64, size:Size) int64, error
 {
 	match size
 	{
-		case Size.Invalid, Size.Word: ret opword | 0x00C0, nil
-		case Size.Long: ret opword | 0x01C0, nil
+		case Size.Invalid, Size.Word: ret opword | AddrSizeWord, nil
+		case Size.Long: ret opword | AddrSizeLong, nil
 		default: ret 0, error("unsupported size for this instruction")
 	}
 }
@@ -27,7 +27,7 @@ fn applyAddrSize(opword:int64, size:Size) int64, error
 // each supplied list, in order.
 fn encodeWords(opword:int64, lists:...[]uint16) []uint16
 {
-	words = [uint16(opword & 0xFFFF)]
+	words = [uint16(opword & WordMask)]
 	for list = lists
 	{
 		for w = list
@@ -41,20 +41,20 @@ fn encodeWords(opword:int64, lists:...[]uint16) []uint16
 fn reverseByte(b:int64) int64
 {
 	r:int64 = 0
-	v = b & 0xFF
+	v = b & ByteMask
 	for i = 0; i < 8; i += 1
 	{
 		r = (r << 1) | (v & 1)
 		v = v >> 1
 	}
-	ret r & 0xFF
+	ret r & ByteMask
 }
 
 fn reverseMovemMask(mask:uint16) uint16
 {
 	m = int64(mask)
-	d = reverseByte(m & 0xFF)
-	a = reverseByte((m >> 8) & 0xFF)
+	d = reverseByte(m & ByteMask)
+	a = reverseByte((m >> 8) & ByteMask)
 	ret uint16((a << 8) | d)
 }
 
@@ -93,10 +93,10 @@ extend class Assembler
 						}
 						match size
 						{
-							case Size.Byte: exts = [uint16(val & 0xFF)]
-							case Size.Word: exts = [uint16(val & 0xFFFF)]
-							case Size.Long: exts = [uint16((val >> 16) & 0xFFFF), uint16(val & 0xFFFF)]
-							default: exts = [uint16(val & 0xFFFF)]
+							case Size.Byte: exts = [uint16(val & ByteMask)]
+							case Size.Word: exts = [uint16(val & WordMask)]
+							case Size.Long: exts = [uint16((val >> 16) & WordMask), uint16(val & WordMask)]
+							default: exts = [uint16(val & WordMask)]
 						}
 					}
 					default:
@@ -107,6 +107,6 @@ extend class Assembler
 				ret 0, new([]uint16), error(format("unsupported addressing mode: {}", op.mode))
 		}
 
-		ret uint16(w & 0xFFFF), exts, nil
+		ret uint16(w & WordMask), exts, nil
 	}
 }

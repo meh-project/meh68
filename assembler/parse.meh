@@ -413,7 +413,7 @@ extend class Assembler
 				op = newOperand(s)
 				op.mode = ModeAddrDisp
 				op.reg = uint16(regNum(low[oi + 1:len(low) - 1]))
-				op.extensionWords = [uint16(disp & 0xFFFF)]
+				op.extensionWords = [uint16(disp & WordMask)]
 				ret op, true, nil
 			}
 		}
@@ -457,7 +457,7 @@ extend class Assembler
 		val, err = self.parseConstant(inner)
 		if err == nil
 		{
-			op.extensionWords = [uint16(val & 0xFFFF)]
+			op.extensionWords = [uint16(val & WordMask)]
 		}
 		else
 		{
@@ -484,12 +484,12 @@ extend class Assembler
 			if sz == byte('w')
 			{
 				op.reg = RegAbsShort
-				op.extensionWords = [uint16(val & 0xFFFF)]
+				op.extensionWords = [uint16(val & WordMask)]
 			}
 			else
 			{
 				op.reg = RegAbsLong
-				op.extensionWords = [uint16((val >> 16) & 0xFFFF), uint16(val & 0xFFFF)]
+				op.extensionWords = [uint16((val >> 16) & WordMask), uint16(val & WordMask)]
 			}
 			ret op, true, nil
 		}
@@ -509,12 +509,12 @@ extend class Assembler
 			if sz == byte('w')
 			{
 				op.reg = RegAbsShort
-				op.extensionWords = [uint16(val & 0xFFFF)]
+				op.extensionWords = [uint16(val & WordMask)]
 			}
 			else
 			{
 				op.reg = RegAbsLong
-				op.extensionWords = [uint16((val >> 16) & 0xFFFF), uint16(val & 0xFFFF)]
+				op.extensionWords = [uint16((val >> 16) & WordMask), uint16(val & WordMask)]
 			}
 			ret op, true, nil
 		}
@@ -528,15 +528,15 @@ extend class Assembler
 			}
 			op = newOperand(s)
 			op.mode = ModeOther
-			if val <= 0xFFFF
+			if val <= WordMask
 			{
 				op.reg = RegAbsShort
-				op.extensionWords = [uint16(val & 0xFFFF)]
+				op.extensionWords = [uint16(val & WordMask)]
 			}
 			else
 			{
 				op.reg = RegAbsLong
-				op.extensionWords = [uint16((val >> 16) & 0xFFFF), uint16(val & 0xFFFF)]
+				op.extensionWords = [uint16((val >> 16) & WordMask), uint16(val & WordMask)]
 			}
 			ret op, true, nil
 		}
@@ -558,13 +558,13 @@ extend class Assembler
 		}
 		op.mode = ModeOther
 		op.reg = RegImmediate
-		if val > 0xFFFF or val < -32768
+		if val > WordMask or val < BranchDispMin
 		{
-			op.extensionWords = [uint16((val >> 16) & 0xFFFF), uint16(val & 0xFFFF)]
+			op.extensionWords = [uint16((val >> 16) & WordMask), uint16(val & WordMask)]
 		}
 		else
 		{
-			op.extensionWords = [uint16(val & 0xFFFF)]
+			op.extensionWords = [uint16(val & WordMask)]
 		}
 		ret op, true, nil
 	}
@@ -589,17 +589,17 @@ extend class Assembler
 			}
 		}
 
-		ext = disp & 0xFF
+		ext = disp & ByteMask
 		ext |= (xn << 12)
 		if kind == byte('a')
 		{
-			ext |= 0x8000
+			ext |= int64(SignBit16)
 		}
 		if szc == byte('l')
 		{
-			ext |= 0x0800
+			ext |= int64(BitManipulationStatic)
 		}
-		op.extensionWords = [uint16(ext & 0xFFFF)]
+		op.extensionWords = [uint16(ext & WordMask)]
 		ret op, nil
 	}
 
@@ -623,17 +623,17 @@ extend class Assembler
 			}
 		}
 
-		ext = disp & 0xFF
+		ext = disp & ByteMask
 		ext |= (xn << 12)
 		if kind == byte('a')
 		{
-			ext |= 0x8000
+			ext |= int64(SignBit16)
 		}
 		if szc == byte('l')
 		{
-			ext |= 0x0800
+			ext |= int64(BitManipulationStatic)
 		}
-		op.extensionWords = [uint16(ext & 0xFFFF)]
+		op.extensionWords = [uint16(ext & WordMask)]
 		ret op, nil
 	}
 

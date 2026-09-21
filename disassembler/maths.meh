@@ -6,9 +6,9 @@ fn decodeAdd(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
 	size = int64((op >> 6) & 3)
 	sizeStr = sizeSuffix(size)
-	dir = (op & 0x0100) != 0
+	dir = (op & DirectionBit) != 0
 	reg = int64((op >> 9) & 7)
-	ea = op & 0x3F
+	ea = op & EAMask
 	eaText, used = decodeEA(ea, pc, code, size)
 
 	if (op & 0x01C0) == 0x01C0
@@ -27,9 +27,9 @@ fn decodeSub(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
 	size = int64((op >> 6) & 3)
 	sizeStr = sizeSuffix(size)
-	dir = (op & 0x0100) != 0
+	dir = (op & DirectionBit) != 0
 	reg = int64((op >> 9) & 7)
-	ea = op & 0x3F
+	ea = op & EAMask
 	eaText, used = decodeEA(ea, pc, code, size)
 
 	if (op & 0x01C0) == 0x01C0
@@ -84,7 +84,7 @@ fn decodeAddxSubx(op:uint16, pc:int64, code:[]byte) string, string, int64
 fn decodeMulDiv(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
 	mn = ""
-	opType = int64((op >> 11) & 0x1F)
+	opType = int64((op >> 11) & FiveBitMask)
 	match opType
 	{
 		case 0x18: mn = "mulu.w"
@@ -95,7 +95,7 @@ fn decodeMulDiv(op:uint16, pc:int64, code:[]byte) string, string, int64
 	}
 
 	reg = int64((op >> 9) & 7)
-	ea = op & 0x3F
+	ea = op & EAMask
 	eaText, used = decodeEA(ea, pc, code, 1)
 
 	ret mn, format("{},d{}", eaText, reg), used

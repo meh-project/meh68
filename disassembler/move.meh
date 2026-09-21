@@ -23,11 +23,11 @@ fn decodeMoveGeneral(op:uint16, pc:int64, code:[]byte) string, string, int64
 		ret "dc.w", format("0x{:04x}", op), 0
 	}
 
-	srcEA = uint16(((op >> 3) & 0x7) << 3) | uint16(op & 0x7)
-	dstEA = uint16(((op >> 6) & 0x7) << 3) | uint16((op >> 9) & 0x7)
+	srcEA = uint16(((op >> 3) & RegMask) << 3) | uint16(op & RegMask)
+	dstEA = uint16(((op >> 6) & RegMask) << 3) | uint16((op >> 9) & RegMask)
 	srcText, cons1 = decodeEA(srcEA, pc, code, sizeBits)
 	dstText, cons2 = decodeEA(dstEA, pc + cons1, code, sizeBits)
-	dstMode = (op >> 6) & 0x7
+	dstMode = (op >> 6) & RegMask
 
 	if dstMode == 1
 	{
@@ -52,7 +52,7 @@ fn decodeMovem(op:uint16, pc:int64, code:[]byte) string, string, int64
 		size = ".l"
 	}
 
-	ea = op & 0x3F
+	ea = op & EAMask
 	if pc + 2 > len(code)
 	{
 		ret "movem" + size, "?", 0
@@ -132,17 +132,17 @@ fn decodeMoveSystemRegister(op:uint16, pc:int64, code:[]byte) string, string, in
 		ret "move.l", format("a{},usp", reg), 0
 	}
 
-	ea = op & 0x3F
+	ea = op & EAMask
 	eaText, used = decodeEA(ea, pc, code, 1)
-	if (op & 0xFFC0) == OPMOVEFromSR
+	if (op & OpcodeMask) == OPMOVEFromSR
 	{
 		ret "move", "sr," + eaText, used
 	}
-	if (op & 0xFFC0) == OPMOVEToCCR
+	if (op & OpcodeMask) == OPMOVEToCCR
 	{
 		ret "move", eaText + ",ccr", used
 	}
-	if (op & 0xFFC0) == OPMOVEToSR
+	if (op & OpcodeMask) == OPMOVEToSR
 	{
 		ret "move", eaText + ",sr", used
 	}
