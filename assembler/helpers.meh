@@ -27,7 +27,7 @@ fn applyAddrSize(opword:int64, size:Size) int64, error
 // each supplied list, in order.
 fn encodeWords(opword:int64, lists:...[]uint16) []uint16
 {
-	words = [uint16(opword & WordMask)]
+	words = [uint16(opword)]
 	for list = lists
 	{
 		for w = list
@@ -94,9 +94,9 @@ extend class Assembler
 						match size
 						{
 							case Size.Byte: exts = [uint16(val & ByteMask)]
-							case Size.Word: exts = [uint16(val & WordMask)]
-							case Size.Long: exts = [uint16((val >> 16) & WordMask), uint16(val & WordMask)]
-							default: exts = [uint16(val & WordMask)]
+							case Size.Word: exts = [uint16(val)]
+							case Size.Long: exts = [uint16(val >> 16), uint16(val)]
+							default: exts = [uint16(val)]
 						}
 					}
 					default:
@@ -107,6 +107,6 @@ extend class Assembler
 				ret 0, new([]uint16), error(format("unsupported addressing mode: {}", op.mode))
 		}
 
-		ret uint16(w & WordMask), exts, nil
+		ret uint16(w), exts, nil
 	}
 }

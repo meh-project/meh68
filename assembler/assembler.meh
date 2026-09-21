@@ -277,19 +277,19 @@ extend class Assembler
 					{
 						ret new([]uint16), error("pc-relative reference to '" + op.label + "' is out of range")
 					}
-					operands[i].extensionWords = [uint16(offset & WordMask)]
+					operands[i].extensionWords = [uint16(offset)]
 					continue
 				}
 
 				if pcRelativeAllowed(n.mnemonic, i, len(operands)) and offset >= BranchDispMin and offset <= BranchDispMax
 				{
 					operands[i].reg = ModePCRelative
-					operands[i].extensionWords = [uint16(offset & WordMask)]
+					operands[i].extensionWords = [uint16(offset)]
 				}
 				else
 				{
 					operands[i].reg = ModeAbsLong
-					operands[i].extensionWords = [uint16((target >> 16) & WordMask), uint16(target & WordMask)]
+					operands[i].extensionWords = [uint16(target >> 16), uint16(target)]
 				}
 			}
 		}

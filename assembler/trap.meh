@@ -52,6 +52,6 @@ extend class Assembler
 		}
 
 		opword:int64 = int64(OPTRAP) | val
-		ret [uint16(opword & WordMask)], nil
+		ret [uint16(opword)], nil
 	}
 }

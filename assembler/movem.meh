@@ -88,7 +88,7 @@ fn parseMovemList(list:string) uint16, error
 		}
 	}
 
-	ret uint16(mask & WordMask), nil
+	ret uint16(mask), nil
 }
 
 extend class Assembler

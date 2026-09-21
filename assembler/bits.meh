@@ -98,7 +98,7 @@ extend class Assembler
 				ret new([]uint16), error("source of " + mn.value + " must be data register or immediate")
 			}
 
-			ret [uint16(opword & WordMask)], nil
+			ret [uint16(opword)], nil
 		}
 
 		ret new([]uint16), error(mn.value + " requires 1 or 2 operands")

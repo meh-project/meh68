@@ -130,11 +130,11 @@ extend class Assembler
 			immExt:[]uint16 = new([]uint16)
 			if mn.size == Size.Long
 			{
-				immExt = [uint16((val >> 16) & WordMask), uint16(val & WordMask)]
+				immExt = [uint16(val >> 16), uint16(val)]
 			}
 			else
 			{
-				immExt = [uint16(val & WordMask)]
+				immExt = [uint16(val)]
 			}
 
 			ret encodeWords(opword, immExt, ext), nil
@@ -226,7 +226,7 @@ extend class Assembler
 		{
 			ret new([]uint16), error("invalid operand combination for " + strings.ToUpper(mn.value))
 		}
-		ret [uint16(opword & WordMask)], nil
+		ret [uint16(opword)], nil
 	}
 
 	fn assembleMul(mn:Mnemonic, operands:[]Operand) []uint16, error

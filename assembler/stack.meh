@@ -30,7 +30,7 @@ fn assembleLink(operands:[]Operand) []uint16, error
 	opword:int64 = int64(OPLINK)
 	opword |= int64(regOp.reg)
 
-	ret [uint16(opword & WordMask), immOp.extensionWords[0]], nil
+	ret [uint16(opword), immOp.extensionWords[0]], nil
 }
 
 fn assembleUnlk(operands:[]Operand) []uint16, error
@@ -49,7 +49,7 @@ fn assembleUnlk(operands:[]Operand) []uint16, error
 	opword:int64 = int64(OPUNLK)
 	opword |= int64(regOp.reg)
 
-	ret [uint16(opword & WordMask)], nil
+	ret [uint16(opword)], nil
 }
 
 extend class Assembler

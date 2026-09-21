@@ -127,7 +127,7 @@ fn readImmediateBySize(code:[]byte, pc:int64, size:int64) string, int64
 		{
 			ret format("#{}", w), 2
 		}
-		ret format("#${:x}", uint16(w & WordMask)), 2
+		ret format("#${:x}", uint16(w)), 2
 	}
 	if size == 2
 	{

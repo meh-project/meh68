@@ -413,7 +413,7 @@ extend class Assembler
 				op = newOperand(s)
 				op.mode = ModeAddrDisp
 				op.reg = uint16(regNum(low[oi + 1:len(low) - 1]))
-				op.extensionWords = [uint16(disp & WordMask)]
+				op.extensionWords = [uint16(disp)]
 				ret op, true, nil
 			}
 		}
@@ -457,7 +457,7 @@ extend class Assembler
 		val, err = self.parseConstant(inner)
 		if err == nil
 		{
-			op.extensionWords = [uint16(val & WordMask)]
+			op.extensionWords = [uint16(val)]
 		}
 		else
 		{
@@ -484,12 +484,12 @@ extend class Assembler
 			if sz == byte('w')
 			{
 				op.reg = RegAbsShort
-				op.extensionWords = [uint16(val & WordMask)]
+				op.extensionWords = [uint16(val)]
 			}
 			else
 			{
 				op.reg = RegAbsLong
-				op.extensionWords = [uint16((val >> 16) & WordMask), uint16(val & WordMask)]
+				op.extensionWords = [uint16(val >> 16), uint16(val)]
 			}
 			ret op, true, nil
 		}
@@ -509,12 +509,12 @@ extend class Assembler
 			if sz == byte('w')
 			{
 				op.reg = RegAbsShort
-				op.extensionWords = [uint16(val & WordMask)]
+				op.extensionWords = [uint16(val)]
 			}
 			else
 			{
 				op.reg = RegAbsLong
-				op.extensionWords = [uint16((val >> 16) & WordMask), uint16(val & WordMask)]
+				op.extensionWords = [uint16(val >> 16), uint16(val)]
 			}
 			ret op, true, nil
 		}
@@ -531,12 +531,12 @@ extend class Assembler
 			if val <= WordMask
 			{
 				op.reg = RegAbsShort
-				op.extensionWords = [uint16(val & WordMask)]
+				op.extensionWords = [uint16(val)]
 			}
 			else
 			{
 				op.reg = RegAbsLong
-				op.extensionWords = [uint16((val >> 16) & WordMask), uint16(val & WordMask)]
+				op.extensionWords = [uint16(val >> 16), uint16(val)]
 			}
 			ret op, true, nil
 		}
@@ -560,11 +560,11 @@ extend class Assembler
 		op.reg = RegImmediate
 		if val > WordMask or val < BranchDispMin
 		{
-			op.extensionWords = [uint16((val >> 16) & WordMask), uint16(val & WordMask)]
+			op.extensionWords = [uint16(val >> 16), uint16(val)]
 		}
 		else
 		{
-			op.extensionWords = [uint16(val & WordMask)]
+			op.extensionWords = [uint16(val)]
 		}
 		ret op, true, nil
 	}
@@ -599,7 +599,7 @@ extend class Assembler
 		{
 			ext |= int64(BitManipulationStatic)
 		}
-		op.extensionWords = [uint16(ext & WordMask)]
+		op.extensionWords = [uint16(ext)]
 		ret op, nil
 	}
 
@@ -633,7 +633,7 @@ extend class Assembler
 		{
 			ext |= int64(BitManipulationStatic)
 		}
-		op.extensionWords = [uint16(ext & WordMask)]
+		op.extensionWords = [uint16(ext)]
 		ret op, nil
 	}
 

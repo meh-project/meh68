@@ -226,19 +226,19 @@ extend class Assembler
 
 			if elementSize == 1
 			{
-				buf.append(byte(val & ByteMask))
+				buf.append(byte(val))
 			}
 			else if elementSize == 2
 			{
-				buf.append(byte((val >> 8) & ByteMask))
-				buf.append(byte(val & ByteMask))
+				buf.append(byte(val >> 8))
+				buf.append(byte(val))
 			}
 			else if elementSize == 4
 			{
-				buf.append(byte((val >> 24) & ByteMask))
-				buf.append(byte((val >> 16) & ByteMask))
-				buf.append(byte((val >> 8) & ByteMask))
-				buf.append(byte(val & ByteMask))
+				buf.append(byte(val >> 24))
+				buf.append(byte(val >> 16))
+				buf.append(byte(val >> 8))
+				buf.append(byte(val))
 			}
 		}
 

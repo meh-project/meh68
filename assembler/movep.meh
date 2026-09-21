@@ -58,6 +58,6 @@ extend class Assembler
 		opword |= dataReg << 9
 		opword |= addrReg
 
-		ret [uint16(opword & WordMask), uint16(disp & WordMask)], nil
+		ret [uint16(opword), uint16(disp)], nil
 	}
 }
