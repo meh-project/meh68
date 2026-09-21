@@ -25,10 +25,12 @@ class AddrQueue
 {
 	items:[]uint32
 	seen:set[uint32]
+	head:int64
 	fn init()
 	{
 		self.items = new([]uint32)
 		self.seen = new(set[uint32])
+		self.head = 0
 	}
 	fn push(addr:uint32)
 	{
@@ -45,17 +47,12 @@ class AddrQueue
 	}
 	fn pop() uint32, bool
 	{
-		if len(self.items) == 0
+		if self.head >= len(self.items)
 		{
 			ret 0, false
 		}
-		a = self.items[0]
-		rest = new([]uint32)
-		for i = 1; i < len(self.items); i += 1
-		{
-			rest.append(self.items[i])
-		}
-		self.items = rest
+		a = self.items[self.head]
+		self.head += 1
 		ret a, true
 	}
 }
