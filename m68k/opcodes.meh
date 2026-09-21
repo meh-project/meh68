@@ -20,10 +20,6 @@ const OPNEGX:uint16 = 0x4000
 const OPNBCD:uint16 = 0x4800
 const OPEXT:uint16 = 0x4800
 const OPSWAP:uint16 = 0x4840
-const OPBCHG:uint16 = 0x0840
-const OPBCLR:uint16 = 0x0880
-const OPBSET:uint16 = 0x08C0
-const OPBTST:uint16 = 0x0800
 const OPBitManipulationBase:uint16 = 0x0100
 
 const OPADD:uint16 = 0xD000
@@ -47,17 +43,8 @@ const OPCMPA:uint16 = 0xB000
 const OPCHK:uint16 = 0x4180
 
 const OPShiftRotateBase:uint16 = 0xE000
-const OPASR:uint16 = 0xE000
-const OPASL:uint16 = 0x100
-const OPLSR:uint16 = 0xE008
-const OPLSL:uint16 = 0xE108
-const OPROR:uint16 = 0xE018
-const OPROL:uint16 = 0xE118
-const OPROXR:uint16 = 0xE020
-const OPROXL:uint16 = 0xE120
 
 const OPMOVE:uint16 = 0x0000
-const OPMOVEA:uint16 = 0x0040
 const OPMOVEQ:uint16 = 0x7000
 const OPMOVEM:uint16 = 0x4880
 const OPMOVEP:uint16 = 0x0008

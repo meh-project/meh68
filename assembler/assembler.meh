@@ -1,8 +1,6 @@
 @mod assembler
 @inc strings
 @dot strings
-@inc os
-@dot os
 @inc m68k
 @dot m68k
 
@@ -26,16 +24,6 @@ fn Assemble(src:string, baseAddress:int64) []byte, error
 {
 	asm = new Assembler
 	ret asm.assemble(src, baseAddress)
-}
-
-fn AssembleFile(path:string, baseAddress:int64) []byte, error
-{
-	data, err = os.Readfile(path)
-	if err != nil
-	{
-		ret new([]byte), err
-	}
-	ret Assemble(data, baseAddress)
 }
 
 fn isBranchMnemonic(val:string) bool
