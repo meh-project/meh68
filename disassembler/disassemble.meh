@@ -24,11 +24,11 @@ class Instruction
 class AddrQueue
 {
 	items:[]uint32
-	seen:map[uint32]bool
+	seen:set[uint32]
 	fn init()
 	{
 		self.items = new([]uint32)
-		self.seen = new(map[uint32]bool)
+		self.seen = new(set[uint32])
 	}
 	fn push(addr:uint32)
 	{
@@ -37,10 +37,10 @@ class AddrQueue
 		{
 			a -= 1
 		}
-		if !self.seen[a]
+		if !self.seen.contains(a)
 		{
 			self.items.append(a)
-			self.seen[a] = true
+			self.seen.add(a)
 		}
 	}
 	fn pop() uint32, bool
@@ -189,7 +189,7 @@ fn Disassemble(code:[]byte) string, error
 	out = new([]string)
 	pc = 0
 	totalLen = int64(len(code))
-	printedLabels = new(map[string]bool)
+	printedLabels = new(set[string])
 
 	for pc < totalLen
 	{
@@ -197,10 +197,10 @@ fn Disassemble(code:[]byte) string, error
 		if hasLT
 		{
 			ln = labelName(pc, lt)
-			if !printedLabels[ln]
+			if !printedLabels.contains(ln)
 			{
 				out.append(ln + ":\n")
-				printedLabels[ln] = true
+				printedLabels.add(ln)
 			}
 		}
 
@@ -240,10 +240,10 @@ fn Disassemble(code:[]byte) string, error
 				out.append(analyzeAndFormatData(code[dataStart:splitAt]))
 				lt3, has3 = labelTargets[uint32(splitAt)]
 				ln = labelName(splitAt, lt3)
-				if !printedLabels[ln]
+				if !printedLabels.contains(ln)
 				{
 					out.append(ln + ":\n")
-					printedLabels[ln] = true
+					printedLabels.add(ln)
 				}
 				dataStart = splitAt
 			}
@@ -333,10 +333,10 @@ fn Disassemble(code:[]byte) string, error
 				if targetAddr == uint32(pc)
 				{
 					ln = labelName(pc, labelType)
-					if !printedLabels[ln]
+					if !printedLabels.contains(ln)
 					{
 						out.append(ln + ":\n")
-						printedLabels[ln] = true
+						printedLabels.add(ln)
 					}
 				}
 			}
@@ -384,10 +384,10 @@ fn Disassemble(code:[]byte) string, error
 		addr = uint32(trailAddrs[k])
 		lt6, has6 = labelTargets[addr]
 		ln = labelName(int64(addr), lt6)
-		if !printedLabels[ln]
+		if !printedLabels.contains(ln)
 		{
 			out.append(ln + ":\n")
-			printedLabels[ln] = true
+			printedLabels.add(ln)
 		}
 	}
 
