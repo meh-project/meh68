@@ -28,7 +28,7 @@ fn main()
 			{
 				ret err
 			}
-			src = src + data + "\n"
+			src += data + "\n"
 			count += len(data)
 		}
 

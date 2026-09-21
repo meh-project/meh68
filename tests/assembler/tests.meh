@@ -8,7 +8,7 @@ fn hexString(data:[]byte) string
 	s = ""
 	for b = data
 	{
-		s = s + format("{:02x}", b)
+		s += format("{:02x}", b)
 	}
 	ret s
 }
@@ -161,9 +161,9 @@ fn testForcedShortOutOfRange(t:test.Tester)
 	src = "start:\nbra.s target\n"
 	for i = 0; i < 300; i += 1
 	{
-		src = src + "dc.b $FF\n"
+		src += "dc.b $FF\n"
 	}
-	src = src + "target:\nnop\n"
+	src += "target:\nnop\n"
 	_, err = assembler.Assemble(src, 0x1000)
 	t.expect(err != nil, "forced short branch out of range must fail")
 }
@@ -269,12 +269,12 @@ fn testIntegrationBranchZero(t:test.Tester)
 fn testIntegrationCombinedCodeAndData(t:test.Tester)
 {
 	src = "start:\nlea string,a0\nmoveq #13,d0\njsr somewhere\nrts\nsomewhere:\nnop\nrts\n"
-	src = src + "string:\ndc.b 'This is a test string.',$00\n"
-	src = src + "dc.b $00,$de,$ad,$be,$ef\n"
-	src = src + "string2:\ndc.b 'VER1',$00\ndc.b $00\ndc.b $41,$42,$43\ndc.b $00\n"
-	src = src + "string3:\ndc.b 'Copyright (C) 2025',$00\ndc.b $00\n"
+	src += "string:\ndc.b 'This is a test string.',$00\n"
+	src += "dc.b $00,$de,$ad,$be,$ef\n"
+	src += "string2:\ndc.b 'VER1',$00\ndc.b $00\ndc.b $41,$42,$43\ndc.b $00\n"
+	src += "string3:\ndc.b 'Copyright (C) 2025',$00\ndc.b $00\n"
 	expected = "41fa0010700d4eb90000000e4e754e714e755468697320697320612074657374"
-	expected = expected + "20737472696e672e000000deadbeef005645523100000000414243000000436"
-	expected = expected + "f7079726967687420284329203230323500000000"
+	expected += "20737472696e672e000000deadbeef005645523100000000414243000000436"
+	expected += "f7079726967687420284329203230323500000000"
 	check(t, src, expected)
 }

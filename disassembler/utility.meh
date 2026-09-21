@@ -366,12 +366,12 @@ fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32
 					lt = LabelType.JumpTarget
 					labels[target] = lt
 				}
-				out = out + labelName(int64(target), lt)
+				out += labelName(int64(target), lt)
 				i = k + 4
 				continue
 			}
 		}
-		out = out + operands[i:i + 1]
+		out += operands[i:i + 1]
 		i += 1
 	}
 	ret out

@@ -16,15 +16,15 @@ fn decodeShiftRotateGeneric(op:uint16) string, string, int64
 	sb = (op >> 6) & 3
 	if sb == 0
 	{
-		mn = mn + ".b"
+		mn += ".b"
 	}
 	else if sb == 1
 	{
-		mn = mn + ".w"
+		mn += ".w"
 	}
 	else if sb == 2
 	{
-		mn = mn + ".l"
+		mn += ".l"
 	}
 
 	isRegForm = (op & 0x0020) == 0

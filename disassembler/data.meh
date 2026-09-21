@@ -37,9 +37,9 @@ fn writeHexLine(chunk:[]byte) string
 	{
 		if !first
 		{
-			s = s + ","
+			s += ","
 		}
-		s = s + format("${:02x}", b)
+		s += format("${:02x}", b)
 		first = false
 	}
 	ret s + "\n"

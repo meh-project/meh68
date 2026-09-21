@@ -147,7 +147,7 @@ extend class Assembler
 					if self.outputPos % 2 != 0
 					{
 						out.append(byte(0))
-						self.outputPos = self.outputPos + 1
+						self.outputPos += 1
 						pc += 1
 					}
 					continue
@@ -163,7 +163,7 @@ extend class Assembler
 				}
 				if len(bytes) > 0
 				{
-					self.outputPos = self.outputPos + len(bytes)
+					self.outputPos += len(bytes)
 					pc += len(bytes)
 				}
 			}
@@ -181,7 +181,7 @@ extend class Assembler
 					{
 						out.append(b)
 					}
-					self.outputPos = self.outputPos + len(bytes)
+					self.outputPos += len(bytes)
 					pc += len(bytes)
 				}
 			}
