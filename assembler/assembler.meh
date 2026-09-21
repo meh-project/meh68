@@ -477,8 +477,7 @@ extend class Assembler
 				continue
 			}
 
-			nodeParts = new([]string)
-			nodeParts.append(mnemonic)
+			nodeParts = [mnemonic]
 			if operandStr != ""
 			{
 				nodeParts.append(operandStr)

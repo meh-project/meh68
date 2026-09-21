@@ -143,12 +143,13 @@ fn testCharAndIndex(t:test.Tester)
 
 fn testErrors(t:test.Tester)
 {
-	inputs = new([]string)
-	inputs.append("move.x d0,d1")
-	inputs.append("move #$100000000,d0")
-	inputs.append("dc.w $zzzz")
-	inputs.append("movem d0-d8,d0")
-	inputs.append("bra label")
+	inputs = [
+		"move.x d0,d1",
+		"move #$100000000,d0",
+		"dc.w $zzzz",
+		"movem d0-d8,d0",
+		"bra label",
+	]
 	for src = inputs
 	{
 		_, err = assembler.Assemble(src, 0)
@@ -170,12 +171,13 @@ fn testForcedShortOutOfRange(t:test.Tester)
 
 fn testExamples(t:test.Tester)
 {
-	names = new([]string)
-	names.append("bubblesort")
-	names.append("fibonacci")
-	names.append("full")
-	names.append("hello")
-	names.append("main")
+	names = [
+		"bubblesort",
+		"fibonacci",
+		"full",
+		"hello",
+		"main",
+	]
 	for name = names
 	{
 		data, err = os.Readfile("examples/" + name + ".asm")
