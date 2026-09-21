@@ -401,8 +401,7 @@ fn DisassembleFile(path:string) string, error
 	{
 		ret "", err
 	}
-	rw, re = Disassemble(data)
-	ret rw, re
+	ret Disassemble(data)
 }
 
 fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64

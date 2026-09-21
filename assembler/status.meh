@@ -66,33 +66,27 @@ extend class Assembler
 		{
 			if strings.EqualFold(op2.raw, "sr")
 			{
-				rw, re = self.assembleMoveToSr(op1)
-				ret rw, re
+				ret self.assembleMoveToSr(op1)
 			}
 			if strings.EqualFold(op2.raw, "ccr")
 			{
-				rw, re = self.assembleMoveToCcr(op1)
-				ret rw, re
+				ret self.assembleMoveToCcr(op1)
 			}
 			if strings.EqualFold(op1.raw, "sr")
 			{
-				rw, re = self.assembleMoveFromSr(op2)
-				ret rw, re
+				ret self.assembleMoveFromSr(op2)
 			}
 			if strings.EqualFold(op1.raw, "ccr")
 			{
-				rw, re = self.assembleMoveFromCcr(op2)
-				ret rw, re
+				ret self.assembleMoveFromCcr(op2)
 			}
 			if strings.EqualFold(op2.raw, "usp")
 			{
-				rw, re = assembleMoveToUsp(op1)
-				ret rw, re
+				ret assembleMoveToUsp(op1)
 			}
 			if strings.EqualFold(op1.raw, "usp")
 			{
-				rw, re = assembleMoveFromUsp(op2)
-				ret rw, re
+				ret assembleMoveFromUsp(op2)
 			}
 			ret new([]uint16), error("invalid MOVE combination for status registers")
 		}
@@ -101,33 +95,27 @@ extend class Assembler
 		{
 			if strings.EqualFold(op2.raw, "sr")
 			{
-				rw, re = assembleLogicImmediateToSr(int64(OPANDItoSR), op1, "ANDI")
-				ret rw, re
+				ret assembleLogicImmediateToSr(int64(OPANDItoSR), op1, "ANDI")
 			}
-			rw, re = assembleLogicImmediateToSr(int64(OPANDItoCCR), op1, "ANDI")
-			ret rw, re
+			ret assembleLogicImmediateToSr(int64(OPANDItoCCR), op1, "ANDI")
 		}
 
 		if v == "ori"
 		{
 			if strings.EqualFold(op2.raw, "sr")
 			{
-				rw, re = assembleLogicImmediateToSr(int64(OPORItoSR), op1, "ORI")
-				ret rw, re
+				ret assembleLogicImmediateToSr(int64(OPORItoSR), op1, "ORI")
 			}
-			rw, re = assembleLogicImmediateToSr(int64(OPORItoCCR), op1, "ORI")
-			ret rw, re
+			ret assembleLogicImmediateToSr(int64(OPORItoCCR), op1, "ORI")
 		}
 
 		if v == "eori"
 		{
 			if strings.EqualFold(op2.raw, "sr")
 			{
-				rw, re = assembleLogicImmediateToSr(int64(OPEORItoSR), op1, "EORI")
-				ret rw, re
+				ret assembleLogicImmediateToSr(int64(OPEORItoSR), op1, "EORI")
 			}
-			rw, re = assembleLogicImmediateToSr(int64(OPEORItoCCR), op1, "EORI")
-			ret rw, re
+			ret assembleLogicImmediateToSr(int64(OPEORItoCCR), op1, "EORI")
 		}
 
 		ret new([]uint16), error("unknown status register instruction: " + mn.value)

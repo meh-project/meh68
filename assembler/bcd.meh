@@ -11,18 +11,15 @@ extend class Assembler
 		v = strings.ToLower(mn.value)
 		if v == "abcd"
 		{
-			rw, re = self.assembleAbcdSbcd(true, operands)
-			ret rw, re
+			ret self.assembleAbcdSbcd(true, operands)
 		}
 		if v == "sbcd"
 		{
-			rw, re = self.assembleAbcdSbcd(false, operands)
-			ret rw, re
+			ret self.assembleAbcdSbcd(false, operands)
 		}
 		if v == "nbcd"
 		{
-			rw, re = self.assembleNbcd(operands)
-			ret rw, re
+			ret self.assembleNbcd(operands)
 		}
 		ret new([]uint16), error("unknown BCD instruction: " + mn.value)
 	}

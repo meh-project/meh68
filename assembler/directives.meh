@@ -163,8 +163,7 @@ extend class Assembler
 				ret new([]byte), error(n.parts[0] + " requires at least one value")
 			}
 			values = strings.Join(n.parts[1:], " ")
-			rw, re = self.assembleDc(dir, values)
-			ret rw, re
+			ret self.assembleDc(dir, values)
 		}
 		if dir == "ds.b" or dir == "ds.w" or dir == "ds.l"
 		{

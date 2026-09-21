@@ -48,13 +48,11 @@ extend class Assembler
 		v = strings.ToLower(mn.value)
 		if v == "asl" or v == "asr" or v == "lsl" or v == "lsr" or v == "rol" or v == "ror"
 		{
-			rw, re = self.assembleShiftRotate(mn, operands)
-			ret rw, re
+			ret self.assembleShiftRotate(mn, operands)
 		}
 		if v == "btst" or v == "bset" or v == "bclr" or v == "bchg"
 		{
-			rw, re = self.assembleBitManipulation(mn, operands)
-			ret rw, re
+			ret self.assembleBitManipulation(mn, operands)
 		}
 		ret new([]uint16), error("unknown bitwise instruction: " + mn.value)
 	}

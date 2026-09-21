@@ -11,18 +11,15 @@ extend class Assembler
 		v = strings.ToLower(mn.value)
 		if v == "cmp" or v == "cmpa" or v == "cmpi"
 		{
-			rw, re = self.assembleCmpFamily(mn, operands)
-			ret rw, re
+			ret self.assembleCmpFamily(mn, operands)
 		}
 		if v == "tst"
 		{
-			rw, re = self.assembleTst(mn, operands)
-			ret rw, re
+			ret self.assembleTst(mn, operands)
 		}
 		if v == "chk"
 		{
-			rw, re = self.assembleChk(operands)
-			ret rw, re
+			ret self.assembleChk(operands)
 		}
 		ret new([]uint16), error("unknown compare instruction: " + mn.value)
 	}
@@ -39,18 +36,15 @@ extend class Assembler
 
 		if name == "cmp"
 		{
-			rw, re = self.assembleCmp(mn, src, dst)
-			ret rw, re
+			ret self.assembleCmp(mn, src, dst)
 		}
 		if name == "cmpa"
 		{
-			rw, re = self.assembleCmpa(mn, src, dst)
-			ret rw, re
+			ret self.assembleCmpa(mn, src, dst)
 		}
 		if name == "cmpi"
 		{
-			rw, re = self.assembleCmpi(mn, src, dst)
-			ret rw, re
+			ret self.assembleCmpi(mn, src, dst)
 		}
 		ret new([]uint16), error("unhandled compare type: " + name)
 	}

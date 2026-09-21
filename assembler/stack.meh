@@ -59,13 +59,11 @@ extend class Assembler
 		v = strings.ToLower(mn.value)
 		if v == "link"
 		{
-			rw, re = assembleLink(operands)
-			ret rw, re
+			ret assembleLink(operands)
 		}
 		if v == "unlk"
 		{
-			rw, re = assembleUnlk(operands)
-			ret rw, re
+			ret assembleUnlk(operands)
 		}
 		ret new([]uint16), error("unknown stack instruction: " + mn.value)
 	}

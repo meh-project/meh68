@@ -25,31 +25,26 @@ extend class Assembler
 	{
 		if mn.value == "jmp" or mn.value == "jsr"
 		{
-			rw, re = self.assembleJmpJsr(mn, operands)
-			ret rw, re
+			ret self.assembleJmpJsr(mn, operands)
 		}
 		if mn.value == "rts"
 		{
-			rw, re = assembleRts()
-			ret rw, re
+			ret assembleRts()
 		}
 		if mn.value == "rtr"
 		{
-			rw, re = assembleRtr()
-			ret rw, re
+			ret assembleRtr()
 		}
 		if mn.value == "rte"
 		{
-			rw, re = assembleRte()
-			ret rw, re
+			ret assembleRte()
 		}
 		if mn.value == "bra" or mn.value == "bsr" or mn.value == "bhi" or mn.value == "bls" or
 			mn.value == "bcc" or mn.value == "bcs" or mn.value == "bne" or mn.value == "beq" or
 			mn.value == "bvc" or mn.value == "bvs" or mn.value == "bpl" or mn.value == "bmi" or
 			mn.value == "bge" or mn.value == "blt" or mn.value == "bgt" or mn.value == "ble"
 		{
-			rw, re = self.assembleBra(mn, operands, pc, size)
-			ret rw, re
+			ret self.assembleBra(mn, operands, pc, size)
 		}
 		ret new([]uint16), error("unknown flow instruction: " + mn.value)
 	}

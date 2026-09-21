@@ -11,23 +11,19 @@ extend class Assembler
 		v = strings.ToLower(mn.value)
 		if v == "and" or v == "andi"
 		{
-			rw, re = self.assembleAnd(mn, operands)
-			ret rw, re
+			ret self.assembleAnd(mn, operands)
 		}
 		if v == "or" or v == "ori"
 		{
-			rw, re = self.assembleOr(mn, operands)
-			ret rw, re
+			ret self.assembleOr(mn, operands)
 		}
 		if v == "eor" or v == "eori"
 		{
-			rw, re = self.assembleEor(mn, operands)
-			ret rw, re
+			ret self.assembleEor(mn, operands)
 		}
 		if v == "not"
 		{
-			rw, re = self.assembleNot(mn, operands)
-			ret rw, re
+			ret self.assembleNot(mn, operands)
 		}
 		ret new([]uint16), error("unknown logical instruction: " + mn.value)
 	}
@@ -70,8 +66,7 @@ extend class Assembler
 
 		if operandIsImmediate(src)
 		{
-			rw, re = self.assembleLogicalImmediate(int64(OPANDI), mn, src, dst)
-			ret rw, re
+			ret self.assembleLogicalImmediate(int64(OPANDI), mn, src, dst)
 		}
 
 		opword, err = applyCommonSize(int64(OPAND), mn.size)
@@ -118,8 +113,7 @@ extend class Assembler
 
 		if operandIsImmediate(src)
 		{
-			rw, re = self.assembleLogicalImmediate(int64(OPORI), mn, src, dst)
-			ret rw, re
+			ret self.assembleLogicalImmediate(int64(OPORI), mn, src, dst)
 		}
 
 		opword, err = applyCommonSize(int64(OPOR), mn.size)
@@ -166,8 +160,7 @@ extend class Assembler
 
 		if operandIsImmediate(src)
 		{
-			rw, re = self.assembleLogicalImmediate(int64(OPEORI), mn, src, dst)
-			ret rw, re
+			ret self.assembleLogicalImmediate(int64(OPEORI), mn, src, dst)
 		}
 
 		if src.mode != ModeData

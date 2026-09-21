@@ -11,23 +11,19 @@ extend class Assembler
 		v = strings.ToLower(mn.value)
 		if v == "exg"
 		{
-			rw, re = self.assembleExg(operands)
-			ret rw, re
+			ret self.assembleExg(operands)
 		}
 		if v == "stop"
 		{
-			rw, re = self.assembleStop(operands)
-			ret rw, re
+			ret self.assembleStop(operands)
 		}
 		if v == "clr" or v == "neg" or v == "negx" or v == "swap" or v == "ext" or v == "tas"
 		{
-			rw, re = self.assembleMiscOneOp(mn, operands)
-			ret rw, re
+			ret self.assembleMiscOneOp(mn, operands)
 		}
 		if v == "reset" or v == "nop" or v == "illegal"
 		{
-			rw, re = self.assembleMiscNoOp(mn, operands)
-			ret rw, re
+			ret self.assembleMiscNoOp(mn, operands)
 		}
 		ret new([]uint16), error("unknown misc instruction: " + mn.value)
 	}

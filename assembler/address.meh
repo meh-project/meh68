@@ -11,13 +11,11 @@ extend class Assembler
 		v = strings.ToLower(mn.value)
 		if v == "lea"
 		{
-			rw, re = self.assembleLea(operands)
-			ret rw, re
+			ret self.assembleLea(operands)
 		}
 		if v == "pea"
 		{
-			rw, re = self.assemblePea(operands)
-			ret rw, re
+			ret self.assemblePea(operands)
 		}
 		ret new([]uint16), error("unknown address mode instruction: " + mn.value)
 	}

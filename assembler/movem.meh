@@ -114,14 +114,12 @@ extend class Assembler
 
 		if strings.Contains(src.raw, "/") or strings.Contains(src.raw, "-")
 		{
-			rw, re = self.assembleMovemStore(src, dst, sz)
-			ret rw, re
+			ret self.assembleMovemStore(src, dst, sz)
 		}
 
 		if strings.Contains(dst.raw, "/") or strings.Contains(dst.raw, "-")
 		{
-			rw, re = self.assembleMovemLoad(src, dst, sz)
-			ret rw, re
+			ret self.assembleMovemLoad(src, dst, sz)
 		}
 
 		ret new([]uint16), error("invalid MOVEM syntax: must include register list")

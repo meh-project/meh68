@@ -20,13 +20,11 @@ extend class Assembler
 		v = strings.ToLower(mn.value)
 		if v == "trap"
 		{
-			rw, re = self.assembleTrapImmediate(operands)
-			ret rw, re
+			ret self.assembleTrapImmediate(operands)
 		}
 		if v == "trapv"
 		{
-			rw, re = assembleTrapv(operands)
-			ret rw, re
+			ret assembleTrapv(operands)
 		}
 		ret new([]uint16), error("unknown trap instruction: " + mn.value)
 	}

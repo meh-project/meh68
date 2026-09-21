@@ -25,8 +25,7 @@ class Assembler
 fn Assemble(src:string, baseAddress:int64) []byte, error
 {
 	asm = new Assembler
-	rw, re = asm.assemble(src, baseAddress)
-	ret rw, re
+	ret asm.assemble(src, baseAddress)
 }
 
 fn AssembleFile(path:string, baseAddress:int64) []byte, error
@@ -36,8 +35,7 @@ fn AssembleFile(path:string, baseAddress:int64) []byte, error
 	{
 		ret new([]byte), err
 	}
-	rw, re = Assemble(data, baseAddress)
-	ret rw, re
+	ret Assemble(data, baseAddress)
 }
 
 fn isBranchMnemonic(val:string) bool
@@ -327,8 +325,7 @@ extend class Assembler
 				raw = strings.ToLower(strings.Trim(operands[i].raw))
 				if raw == "sr" or raw == "ccr" or raw == "usp"
 				{
-					rw, re = self.assembleStatus(n.mnemonic, operands)
-					ret rw, re
+					ret self.assembleStatus(n.mnemonic, operands)
 				}
 			}
 		}
@@ -336,88 +333,73 @@ extend class Assembler
 		v = n.mnemonic.value
 		if v == "movem"
 		{
-			rw, re = self.assembleMovem(n.mnemonic, operands)
-			ret rw, re
+			ret self.assembleMovem(n.mnemonic, operands)
 		}
 		if v == "movep"
 		{
-			rw, re = self.assembleMovep(n.mnemonic, operands)
-			ret rw, re
+			ret self.assembleMovep(n.mnemonic, operands)
 		}
 		if v == "move" or v == "movea" or v == "moveq"
 		{
-			rw, re = self.assembleMove(n.mnemonic, operands, pc)
-			ret rw, re
+			ret self.assembleMove(n.mnemonic, operands, pc)
 		}
 		if v == "add" or v == "adda" or v == "sub" or v == "suba" or
 			v == "mulu" or v == "muls" or v == "divu" or v == "divs" or
 			v == "addx" or v == "subx" or v == "addq" or v == "subq" or
 			v == "addi" or v == "subi"
 		{
-			rw, re = self.assembleMath(n.mnemonic, operands)
-			ret rw, re
+			ret self.assembleMath(n.mnemonic, operands)
 		}
 		if v == "and" or v == "or" or v == "eor" or v == "not" or
 			v == "andi" or v == "ori" or v == "eori"
 		{
-			rw, re = self.assembleLogical(n.mnemonic, operands)
-			ret rw, re
+			ret self.assembleLogical(n.mnemonic, operands)
 		}
 		if v == "lea" or v == "pea"
 		{
-			rw, re = self.assembleAddressMode(n.mnemonic, operands, pc)
-			ret rw, re
+			ret self.assembleAddressMode(n.mnemonic, operands, pc)
 		}
 		if v == "link" or v == "unlk"
 		{
-			rw, re = self.assembleStack(n.mnemonic, operands)
-			ret rw, re
+			ret self.assembleStack(n.mnemonic, operands)
 		}
 		if v == "cmp" or v == "cmpa" or v == "cmpi" or v == "tst" or v == "chk"
 		{
-			rw, re = self.assembleCompare(n.mnemonic, operands)
-			ret rw, re
+			ret self.assembleCompare(n.mnemonic, operands)
 		}
 		if v == "abcd" or v == "sbcd" or v == "nbcd"
 		{
-			rw, re = self.assembleBcd(n.mnemonic, operands)
-			ret rw, re
+			ret self.assembleBcd(n.mnemonic, operands)
 		}
 		if v == "clr" or v == "neg" or v == "negx" or v == "swap" or v == "ext" or
 			v == "tas" or v == "exg" or v == "reset" or v == "stop" or v == "nop" or v == "illegal"
 		{
-			rw, re = self.assembleMisc(n.mnemonic, operands)
-			ret rw, re
+			ret self.assembleMisc(n.mnemonic, operands)
 		}
 		if v == "btst" or v == "bset" or v == "bclr" or v == "bchg" or
 			v == "lsl" or v == "lsr" or v == "asl" or v == "asr" or v == "rol" or v == "ror"
 		{
-			rw, re = self.assembleBitwise(n.mnemonic, operands)
-			ret rw, re
+			ret self.assembleBitwise(n.mnemonic, operands)
 		}
 		if v == "trap" or v == "trapv"
 		{
-			rw, re = self.assembleTrap(n.mnemonic, operands)
-			ret rw, re
+			ret self.assembleTrap(n.mnemonic, operands)
 		}
 		if v == "rte" or v == "rtr" or v == "rts" or v == "jmp" or v == "jsr" or
 			v == "bra" or v == "bsr" or v == "bhi" or v == "bls" or v == "bcc" or
 			v == "bcs" or v == "bne" or v == "beq" or v == "bvc" or v == "bvs" or
 			v == "bpl" or v == "bmi" or v == "bge" or v == "blt" or v == "bgt" or v == "ble"
 		{
-			rw, re = self.assembleFlow(n.mnemonic, operands, pc, n.size)
-			ret rw, re
+			ret self.assembleFlow(n.mnemonic, operands, pc, n.size)
 		}
 
 		if strings.HasPrefix(v, "s")
 		{
-			rw, re = self.assembleScc(n.mnemonic, operands)
-			ret rw, re
+			ret self.assembleScc(n.mnemonic, operands)
 		}
 		if strings.HasPrefix(v, "db")
 		{
-			rw, re = self.assembleDbcc(n.mnemonic, operands, pc)
-			ret rw, re
+			ret self.assembleDbcc(n.mnemonic, operands, pc)
 		}
 
 		if !finalPass

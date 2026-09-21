@@ -268,8 +268,7 @@ fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 	}
 	if reg == 4
 	{
-		rw, re = readImmediateBySize(code, pc, size)
-		ret rw, re
+		ret readImmediateBySize(code, pc, size)
 	}
 
 	ret format("(ea mode={} reg={})", mode, reg), 0
@@ -283,8 +282,7 @@ fn Decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 
 fn DecodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 {
-	rw, re = decodeEA(ea, pc, code, size)
-	ret rw, re
+	ret decodeEA(ea, pc, code, size)
 }
 
 fn labelName(addr:int64, labelType:LabelType) string
