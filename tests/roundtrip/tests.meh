@@ -24,7 +24,7 @@ fn clean(text:string) string
 		{
 			i += 1
 		}
-		out.append(strings.Substring(line, i, len(line) - i))
+		out.append(line[i:])
 	}
 	ret strings.Join(out, "\n")
 }

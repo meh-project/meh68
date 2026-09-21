@@ -11,11 +11,11 @@ fn pcLabelFromRaw(raw:string) string
 	{
 		ret ""
 	}
-	if strings.ToLower(strings.Substring(raw, (oi), len(raw) - (oi))) != "(pc)"
+	if strings.ToLower(raw[oi:]) != "(pc)"
 	{
 		ret ""
 	}
-	x = strings.Substring(raw, (0), (oi) - (0))
+	x = raw[:oi]
 	if !isBareLabel(x)
 	{
 		ret ""

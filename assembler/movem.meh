@@ -16,7 +16,7 @@ fn parseRegIndex(reg:string) int64, error
 		ret 0, error("invalid register name: " + reg)
 	}
 
-	num, ok = parseRadix(strings.Substring(r, (1), len(r) - (1)), 10)
+	num, ok = parseRadix(r[1:], 10)
 	if !ok or num < 0 or num > 7
 	{
 		ret 0, error("invalid register number: " + reg)

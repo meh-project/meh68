@@ -339,8 +339,8 @@ extend class Assembler
 		{
 			ret newOperand(s), false, nil
 		}
-		prefix = strings.Substring(s, (0), (oi) - (0))
-		inner = strings.Substring(s, (oi + 1), (len(s) - 1) - (oi + 1))
+		prefix = s[:oi]
+		inner = s[oi + 1:len(s) - 1]
 		parts = strings.Split(inner, ",")
 		if len(parts) != 2
 		{
@@ -390,34 +390,34 @@ extend class Assembler
 			ret op, true, nil
 		}
 		if len(low) >= 3 and low[0] == byte('(') and low[len(low) - 1] == byte(')') and
-			isAddrReg(strings.Substring(low, (1), (len(low) - 1) - (1)))
+			isAddrReg(low[1:len(low) - 1])
 		{
 			op = newOperand(s)
 			op.mode = ModeAddrInd
-			op.reg = uint16(regNum(strings.Substring(low, (1), (len(low) - 1) - (1))))
+			op.reg = uint16(regNum(low[1:len(low) - 1]))
 			ret op, true, nil
 		}
 		if len(low) >= 4 and low[0] == byte('(') and strings.HasSuffix(low, ")+") and
-			isAddrReg(strings.Substring(low, (1), (len(low) - 2) - (1)))
+			isAddrReg(low[1:len(low) - 2])
 		{
 			op = newOperand(s)
 			op.mode = ModeAddrPostInc
-			op.reg = uint16(regNum(strings.Substring(low, (1), (len(low) - 2) - (1))))
+			op.reg = uint16(regNum(low[1:len(low) - 2]))
 			ret op, true, nil
 		}
 		if len(low) >= 4 and strings.HasPrefix(low, "-(") and low[len(low) - 1] == byte(')') and
-			isAddrReg(strings.Substring(low, (2), (len(low) - 1) - (2)))
+			isAddrReg(low[2:len(low) - 1])
 		{
 			op = newOperand(s)
 			op.mode = ModeAddrPreDec
-			op.reg = uint16(regNum(strings.Substring(low, (2), (len(low) - 1) - (2))))
+			op.reg = uint16(regNum(low[2:len(low) - 1]))
 			ret op, true, nil
 		}
 
 		oi = strings.IndexByte(s, byte('('))
-		if oi > 0 and strings.HasSuffix(s, ")") and isAddrReg(strings.Substring(low, (oi + 1), (len(low) - 1) - (oi + 1)))
+		if oi > 0 and strings.HasSuffix(s, ")") and isAddrReg(low[oi + 1:len(low) - 1])
 		{
-			dispStr = strings.Substring(s, (0), (oi) - (0))
+			dispStr = s[:oi]
 			if allExprChars(dispStr)
 			{
 				disp, err = self.parseConstant(dispStr)
@@ -427,7 +427,7 @@ extend class Assembler
 				}
 				op = newOperand(s)
 				op.mode = ModeAddrDisp
-				op.reg = uint16(regNum(strings.Substring(low, (oi + 1), (len(low) - 1) - (oi + 1))))
+				op.reg = uint16(regNum(low[oi + 1:len(low) - 1]))
 				op.extensionWords = [uint16(disp & 0xFFFF)]
 				ret op, true, nil
 			}
@@ -441,7 +441,7 @@ extend class Assembler
 		low = strings.ToLower(s)
 		if strings.HasPrefix(s, "(") and strings.HasSuffix(s, ")")
 		{
-			inner = strings.Substring(s, (1), (len(s) - 1) - (1))
+			inner = s[1:len(s) - 1]
 			parts = strings.Split(inner, ",")
 			if len(parts) == 2 and strings.ToLower(strings.Trim(parts[1])) == "pc"
 			{
@@ -451,9 +451,9 @@ extend class Assembler
 		}
 
 		oi = strings.IndexByte(s, byte('('))
-		if oi > 0 and strings.HasSuffix(s, ")") and strings.Substring(low, (oi + 1), (len(low) - 1) - (oi + 1)) == "pc"
+		if oi > 0 and strings.HasSuffix(s, ")") and low[oi + 1:len(low) - 1] == "pc"
 		{
-			x = strings.Substring(s, (0), (oi) - (0))
+			x = s[:oi]
 			if allLabelChars(x)
 			{
 				op, err = self.pcRelativeOperand(s, x)
@@ -488,7 +488,7 @@ extend class Assembler
 			(strings.HasSuffix(low, ").w") or strings.HasSuffix(low, ").l"))
 		{
 			sz = low[len(low) - 1]
-			inner = strings.Substring(s, (1), (len(s) - 3) - (1))
+			inner = s[1:len(s) - 3]
 			val, err = self.parseConstant(inner)
 			if err != nil
 			{
@@ -513,7 +513,7 @@ extend class Assembler
 			(strings.HasSuffix(low, ".w") or strings.HasSuffix(low, ".l"))
 		{
 			sz = low[len(low) - 1]
-			hex = strings.Substring(s, (1), (len(s) - 2) - (1))
+			hex = s[1:len(s) - 2]
 			val, ok = parseRadix(hex, 16)
 			if !ok
 			{
@@ -534,12 +534,12 @@ extend class Assembler
 			ret op, true, nil
 		}
 
-		if strings.HasPrefix(s, "$") and len(s) > 1 and allHex(strings.Substring(s, (1), len(s) - (1)))
+		if strings.HasPrefix(s, "$") and len(s) > 1 and allHex(s[1:])
 		{
-			val, ok = parseRadix(strings.Substring(s, (1), len(s) - (1)), 16)
+			val, ok = parseRadix(s[1:], 16)
 			if !ok
 			{
-				ret newOperand(s), false, error("invalid hex constant: " + strings.Substring(s, (1), len(s) - (1)))
+				ret newOperand(s), false, error("invalid hex constant: " + s[1:])
 			}
 			op = newOperand(s)
 			op.mode = ModeOther
@@ -566,7 +566,7 @@ extend class Assembler
 			ret newOperand(s), false, nil
 		}
 		op = newOperand(s)
-		val, err = self.parseConstant(strings.Substring(s, (1), len(s) - (1)))
+		val, err = self.parseConstant(s[1:])
 		if err != nil
 		{
 			ret op, false, err
@@ -658,7 +658,7 @@ extend class Assembler
 
 		if len(s) >= 3 and s[0] == byte(39) and s[len(s) - 1] == byte(39)
 		{
-			content = strings.Substring(s, (1), (len(s) - 1) - (1))
+			content = s[1:len(s) - 1]
 			if content == ""
 			{
 				ret 0, error("empty character literal")
@@ -691,7 +691,7 @@ extend class Assembler
 				}
 				if len(content) >= 3 and (content[1] == byte('x') or content[1] == byte('X'))
 				{
-					v, ok = parseRadix(strings.Substring(content, (2), len(content) - (2)), 16)
+					v, ok = parseRadix(content[2:], 16)
 					if ok
 					{
 						ret v, nil
@@ -699,10 +699,10 @@ extend class Assembler
 				}
 				if len(content) >= 2
 				{
-					octal = strings.Substring(content, (1), len(content) - (1))
+					octal = content[1:]
 					if len(octal) > 3
 					{
-						octal = strings.Substring(octal, (0), (3) - (0))
+						octal = octal[:3]
 					}
 					v, ok = parseRadix(octal, 8)
 					if ok
@@ -731,21 +731,21 @@ extend class Assembler
 		if strings.HasPrefix(body, "-")
 		{
 			sign = -1
-			body = strings.Substring(body, (1), len(body) - (1))
+			body = body[1:]
 		}
 		if strings.HasPrefix(body, "$")
 		{
-			body = strings.Substring(body, (1), len(body) - (1))
+			body = body[1:]
 			base = 16
 		}
 		else if strings.HasPrefix(strings.ToLower(body), "0x")
 		{
-			body = strings.Substring(body, (2), len(body) - (2))
+			body = body[2:]
 			base = 16
 		}
 		else if strings.HasPrefix(body, "%")
 		{
-			body = strings.Substring(body, (1), len(body) - (1))
+			body = body[1:]
 			base = 2
 		}
 

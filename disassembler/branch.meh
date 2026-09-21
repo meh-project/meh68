@@ -10,7 +10,7 @@ fn isBranchMnemonic(val:string) bool
 	idx = strings.IndexByte(val, byte('.'))
 	if idx != -1
 	{
-		base = strings.Substring(val, 0, idx)
+		base = val[:idx]
 	}
 	if base == "bra" or base == "bsr" or base == "bhi" or base == "bls" or
 		base == "bcc" or base == "bcs" or base == "bne" or base == "beq" or
@@ -43,7 +43,7 @@ fn parseBranchOffset(tok:string) int64
 	ci = strings.IndexByte(tok, byte(','))
 	if ci >= 0
 	{
-		tok = strings.Trim(strings.Substring(tok, ci + 1, len(tok) - (ci + 1)))
+		tok = strings.Trim(tok[ci + 1:])
 	}
 	if strings.HasPrefix(tok, "loc_") or strings.HasPrefix(tok, "sub_")
 	{
@@ -51,7 +51,7 @@ fn parseBranchOffset(tok:string) int64
 	}
 	if tok[0] == byte('+')
 	{
-		tok = strings.Substring(tok, 1, len(tok) - 1)
+		tok = tok[1:]
 	}
 	i, ok = parseInt(tok)
 	if !ok

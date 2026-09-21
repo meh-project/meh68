@@ -319,7 +319,7 @@ fn Disassemble(code:[]byte) string, error
 					ci = strings.IndexByte(inst.operands, byte(','))
 					if ci >= 0
 					{
-						finalOperands = strings.Substring(inst.operands, 0, ci + 1) + lbl
+						finalOperands = inst.operands[:ci + 1] + lbl
 					}
 					else
 					{

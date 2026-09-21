@@ -314,12 +314,12 @@ fn normalizeMovepForAssembly(s:string) string
 			}
 			if j < len(out) and out[j] == byte(')')
 			{
-				token = strings.Substring(out, i + 1, j - (i + 1))
+				token = out[i + 1:j]
 				parts = strings.Split(token, ",")
 				if len(parts) == 2 and strings.HasPrefix(strings.Trim(parts[1]), "a")
 				{
 					repl = parts[0] + "(" + strings.Trim(parts[1]) + ")"
-					out = strings.Substring(out, 0, i) + repl + strings.Substring(out, j + 1, len(out) - (j + 1))
+					out = out[:i] + repl + out[j + 1:]
 					i = 0
 					continue
 				}
@@ -354,7 +354,7 @@ fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32
 				operands[k] == byte(',') and operands[k + 1] == byte('p') and
 				operands[k + 2] == byte('c') and operands[k + 3] == byte(')')
 			{
-				num, pok = parseInt(strings.Substring(operands, j, k - j))
+				num, pok = parseInt(operands[j:k])
 				if neg
 				{
 					num = -num
@@ -371,7 +371,7 @@ fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32
 				continue
 			}
 		}
-		out = out + strings.Substring(operands, i, 1)
+		out = out + operands[i:i + 1]
 		i += 1
 	}
 	ret out
