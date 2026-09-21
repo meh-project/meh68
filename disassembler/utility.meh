@@ -21,22 +21,7 @@ fn sizeSuffix(bits:int64) string
 	ret ""
 }
 
-fn isDigit(c:byte) bool
-{
-	ret c >= byte('0') and c <= byte('9')
-}
-
-fn isHexDigit(c:byte) bool
-{
-	ret isDigit(c) or (c >= byte('a') and c <= byte('f')) or (c >= byte('A') and c <= byte('F'))
-}
-
-fn formatDisp8(v:int64) string
-{
-	ret format("{}", v)
-}
-
-fn formatDisp16(v:int64) string
+fn formatSignedDisp(v:int64) string
 {
 	ret format("{}", v)
 }
@@ -194,7 +179,7 @@ fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 			ret format("?,a{}", reg), 0
 		}
 		disp = int64(int16(ReadU16(code, pc)))
-		ret format("{}(a{})", formatDisp16(disp), reg), 2
+		ret format("{}(a{})", formatSignedDisp(disp), reg), 2
 	}
 	if mode == 6
 	{
@@ -215,7 +200,7 @@ fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 		{
 			regType = "a"
 		}
-		ret format("{}(a{},{}{}.{})", formatDisp8(disp), reg, regType, idx, sizeChar), 2
+		ret format("{}(a{},{}{}.{})", formatSignedDisp(disp), reg, regType, idx, sizeChar), 2
 	}
 
 	if reg == 0
@@ -243,7 +228,7 @@ fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 			ret "(?,pc)", 0
 		}
 		disp = int64(int16(ReadU16(code, pc)))
-		ret format("({},pc)", formatDisp16(disp)), 2
+		ret format("({},pc)", formatSignedDisp(disp)), 2
 	}
 	if reg == 3
 	{
@@ -264,7 +249,7 @@ fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 		{
 			regType = "a"
 		}
-		ret format("{}(pc,{}{}.{})", formatDisp8(disp), regType, idx, sizeChar), 2
+		ret format("{}(pc,{}{}.{})", formatSignedDisp(disp), regType, idx, sizeChar), 2
 	}
 	if reg == 4
 	{
@@ -346,7 +331,7 @@ fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32
 				j += 1
 			}
 			k = j
-			for k < len(operands) and isDigit(operands[k])
+			for k < len(operands) and IsDigit(operands[k])
 			{
 				k += 1
 			}

@@ -147,12 +147,12 @@ fn Disassemble(code:[]byte) string, error
 		}
 
 		isSubroutineCall = inst.mnemonic == "jsr" or inst.mnemonic == "bsr"
-		if isBranchMnemonic(inst.mnemonic) or isSubroutineCall
+		if IsBranchMnemonic(inst.mnemonic) or isSubroutineCall
 		{
 			offsetPC = int64(inst.address) + 2
 			target:int64 = -1
 
-			if isBranchMnemonic(inst.mnemonic)
+			if IsBranchMnemonic(inst.mnemonic)
 			{
 				offset = parseBranchOffset(inst.operands)
 				target = offsetPC + offset
@@ -282,12 +282,12 @@ fn Disassemble(code:[]byte) string, error
 		}
 
 		finalOperands = inst.operands
-		if isBranchMnemonic(inst.mnemonic) or inst.mnemonic == "jsr"
+		if IsBranchMnemonic(inst.mnemonic) or inst.mnemonic == "jsr"
 		{
 			offsetPC = int64(inst.address) + 2
 			target:int64 = -1
 			isDbcc = strings.HasPrefix(inst.mnemonic, "db")
-			if isBranchMnemonic(inst.mnemonic)
+			if IsBranchMnemonic(inst.mnemonic)
 			{
 				offset = parseBranchOffset(inst.operands)
 				target = offsetPC + offset

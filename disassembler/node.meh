@@ -1,6 +1,8 @@
 @mod disassembler
 @inc strings
 @dot strings
+@inc m68k
+@dot m68k
 
 fn parseAbsoluteAddress(op:string) int64
 {
@@ -12,7 +14,7 @@ fn parseAbsoluteAddress(op:string) int64
 	if i >= 0
 	{
 		j = i + 1
-		for j < len(op) and isHexDigit(op[j])
+		for j < len(op) and IsHexDigit(op[j])
 		{
 			j += 1
 		}

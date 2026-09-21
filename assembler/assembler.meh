@@ -26,16 +26,6 @@ fn Assemble(src:string, baseAddress:int64) []byte, error
 	ret asm.assemble(src, baseAddress)
 }
 
-fn isBranchMnemonic(val:string) bool
-{
-	ret match val
-	{
-		"bra", "bsr", "bhi", "bls", "bcc", "bcs", "bne", "beq",
-			"bvc", "bvs", "bpl", "bmi", "bge", "blt", "bgt", "ble": true
-		?: strings.HasPrefix(val, "db")
-	}
-}
-
 fn pcRelativeAllowed(mn:Mnemonic, index:int64, count:int64) bool
 {
 	if count == 1
@@ -223,7 +213,7 @@ extend class Assembler
 			}
 			else
 			{
-				if isBranchMnemonic(n.mnemonic.value)
+				if IsBranchMnemonic(n.mnemonic.value)
 				{
 					size = self.getSizeBra(n, pc)
 				}
@@ -276,7 +266,7 @@ extend class Assembler
 				offsetPC = pc + 2
 				offset = target - offsetPC
 
-				if isBranchMnemonic(n.mnemonic.value)
+				if IsBranchMnemonic(n.mnemonic.value)
 				{
 					continue
 				}

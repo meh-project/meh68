@@ -55,25 +55,15 @@ fn parseMnemonic(s:string) Mnemonic, error
 	ret mn, nil
 }
 
-fn isDigit(c:byte) bool
-{
-	ret c >= byte('0') and c <= byte('9')
-}
-
-fn isHexDigit(c:byte) bool
-{
-	ret isDigit(c) or (c >= byte('a') and c <= byte('f')) or (c >= byte('A') and c <= byte('F'))
-}
-
 fn isIdentChar(c:byte) bool
 {
-	ret isDigit(c) or (c >= byte('a') and c <= byte('z')) or
+	ret IsDigit(c) or (c >= byte('a') and c <= byte('z')) or
 		(c >= byte('A') and c <= byte('Z')) or c == byte('_')
 }
 
 fn isExprChar(c:byte) bool
 {
-	ret isHexDigit(c) or c == byte('$') or c == byte('%') or
+	ret IsHexDigit(c) or c == byte('$') or c == byte('%') or
 		c == byte('-') or c == byte('\\')
 }
 
@@ -194,7 +184,7 @@ fn parseIndexPart(s:string) byte, int64, byte, bool
 	{
 		ret 0, 0, 0, false
 	}
-	if !isDigit(s[1])
+	if !IsDigit(s[1])
 	{
 		ret 0, 0, 0, false
 	}
@@ -221,7 +211,7 @@ fn parseRadix(s:string, base:int64) int64, bool
 	{
 		c = s[i]
 		d:int64 = -1
-		if isDigit(c)
+		if IsDigit(c)
 		{
 			d = int64(c - byte('0'))
 		}
@@ -746,7 +736,7 @@ fn allHex(s:string) bool
 	}
 	for i = 0; i < len(s); i += 1
 	{
-		if !isHexDigit(s[i])
+		if !IsHexDigit(s[i])
 		{
 			ret false
 		}

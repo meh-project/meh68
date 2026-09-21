@@ -111,11 +111,11 @@ fn decodeMovep(op:uint16, pc:int64, code:[]byte) string, string, int64
 	ops = ""
 	if isMemToReg
 	{
-		ops = format("({},a{}),d{}", formatDisp16(disp), addrReg, dataReg)
+		ops = format("({},a{}),d{}", formatSignedDisp(disp), addrReg, dataReg)
 	}
 	else
 	{
-		ops = format("d{},({},a{})", dataReg, formatDisp16(disp), addrReg)
+		ops = format("d{},({},a{})", dataReg, formatSignedDisp(disp), addrReg)
 	}
 	ret "movep" + sizeStr, ops, 2
 }
