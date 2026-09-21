@@ -8,20 +8,17 @@ extend class Assembler
 {
 	fn assembleCompare(mn:Mnemonic, operands:[]Operand) []uint16, error
 	{
-		v = strings.ToLower(mn.value)
-		if v == "cmp" or v == "cmpa" or v == "cmpi"
+		match strings.ToLower(mn.value)
 		{
-			ret self.assembleCmpFamily(mn, operands)
+			case "cmp", "cmpa", "cmpi":
+				ret self.assembleCmpFamily(mn, operands)
+			case "tst":
+				ret self.assembleTst(mn, operands)
+			case "chk":
+				ret self.assembleChk(operands)
+			default:
+				ret new([]uint16), error("unknown compare instruction: " + mn.value)
 		}
-		if v == "tst"
-		{
-			ret self.assembleTst(mn, operands)
-		}
-		if v == "chk"
-		{
-			ret self.assembleChk(operands)
-		}
-		ret new([]uint16), error("unknown compare instruction: " + mn.value)
 	}
 
 	fn assembleCmpFamily(mn:Mnemonic, operands:[]Operand) []uint16, error
@@ -34,19 +31,17 @@ extend class Assembler
 		src = operands[0]
 		dst = operands[1]
 
-		if name == "cmp"
+		match name
 		{
-			ret self.assembleCmp(mn, src, dst)
+			case "cmp":
+				ret self.assembleCmp(mn, src, dst)
+			case "cmpa":
+				ret self.assembleCmpa(mn, src, dst)
+			case "cmpi":
+				ret self.assembleCmpi(mn, src, dst)
+			default:
+				ret new([]uint16), error("unhandled compare type: " + name)
 		}
-		if name == "cmpa"
-		{
-			ret self.assembleCmpa(mn, src, dst)
-		}
-		if name == "cmpi"
-		{
-			ret self.assembleCmpi(mn, src, dst)
-		}
-		ret new([]uint16), error("unhandled compare type: " + name)
 	}
 
 	fn assembleCmp(mn:Mnemonic, src:Operand, dst:Operand) []uint16, error

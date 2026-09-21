@@ -27,20 +27,19 @@ extend class Assembler
 {
 	fn canBeMoveq(mn:Mnemonic, src:Operand, dst:Operand) bool
 	{
-		name = strings.ToLower(mn.value)
-		if name == "moveq"
+		match strings.ToLower(mn.value)
 		{
-		}
-		else if name == "move"
-		{
-			if mn.size != Size.Long and mn.size != Size.Invalid
+			case "moveq":
+				break
+			case "move":
 			{
-				ret false
+				if mn.size != Size.Long and mn.size != Size.Invalid
+				{
+					ret false
+				}
 			}
-		}
-		else
-		{
-			ret false
+			default:
+				ret false
 		}
 
 		if dst.mode == ModeData and operandIsImmediate(src)

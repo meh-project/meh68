@@ -8,24 +8,19 @@ extend class Assembler
 {
 	fn assembleMisc(mn:Mnemonic, operands:[]Operand) []uint16, error
 	{
-		v = strings.ToLower(mn.value)
-		if v == "exg"
+		match strings.ToLower(mn.value)
 		{
-			ret self.assembleExg(operands)
+			case "exg":
+				ret self.assembleExg(operands)
+			case "stop":
+				ret self.assembleStop(operands)
+			case "clr", "neg", "negx", "swap", "ext", "tas":
+				ret self.assembleMiscOneOp(mn, operands)
+			case "reset", "nop", "illegal":
+				ret self.assembleMiscNoOp(mn, operands)
+			default:
+				ret new([]uint16), error("unknown misc instruction: " + mn.value)
 		}
-		if v == "stop"
-		{
-			ret self.assembleStop(operands)
-		}
-		if v == "clr" or v == "neg" or v == "negx" or v == "swap" or v == "ext" or v == "tas"
-		{
-			ret self.assembleMiscOneOp(mn, operands)
-		}
-		if v == "reset" or v == "nop" or v == "illegal"
-		{
-			ret self.assembleMiscNoOp(mn, operands)
-		}
-		ret new([]uint16), error("unknown misc instruction: " + mn.value)
 	}
 
 	fn assembleStop(operands:[]Operand) []uint16, error
@@ -52,19 +47,13 @@ extend class Assembler
 		{
 			ret new([]uint16), error(strings.ToUpper(mn.value) + " requires no operands")
 		}
-		if mn.value == "reset"
+		match mn.value
 		{
-			ret [OPRESET], nil
+			case "reset": ret [OPRESET], nil
+			case "nop": ret [OPNOP], nil
+			case "illegal": ret [OPILLEGAL], nil
+			default: ret new([]uint16), error("unknown zero-operand misc instruction: " + mn.value)
 		}
-		if mn.value == "nop"
-		{
-			ret [OPNOP], nil
-		}
-		if mn.value == "illegal"
-		{
-			ret [OPILLEGAL], nil
-		}
-		ret new([]uint16), error("unknown zero-operand misc instruction: " + mn.value)
 	}
 
 	fn assembleExg(operands:[]Operand) []uint16, error
@@ -115,54 +104,47 @@ extend class Assembler
 		err:error = nil
 
 		v = strings.ToLower(mn.value)
-		if v == "clr"
+		match v
 		{
-			opword, err = applyCommonSize(int64(OPCLR), mn.size)
-		}
-		else if v == "neg"
-		{
-			opword, err = applyCommonSize(int64(OPNEG), mn.size)
-		}
-		else if v == "negx"
-		{
-			opword, err = applyCommonSize(int64(OPNEGX), mn.size)
-		}
-		else if v == "swap"
-		{
-			if dst.mode != ModeData
+			case "clr":
+				opword, err = applyCommonSize(int64(OPCLR), mn.size)
+			case "neg":
+				opword, err = applyCommonSize(int64(OPNEG), mn.size)
+			case "negx":
+				opword, err = applyCommonSize(int64(OPNEGX), mn.size)
+			case "swap":
 			{
-				ret new([]uint16), error("SWAP requires a data register")
+				if dst.mode != ModeData
+				{
+					ret new([]uint16), error("SWAP requires a data register")
+				}
+				opword = int64(OPSWAP) | int64(dst.reg)
 			}
-			opword = int64(OPSWAP) | int64(dst.reg)
-		}
-		else if v == "ext"
-		{
-			if dst.mode != ModeData
+			case "ext":
 			{
-				ret new([]uint16), error("EXT requires a data register")
+				if dst.mode != ModeData
+				{
+					ret new([]uint16), error("EXT requires a data register")
+				}
+				opword = int64(OPEXT)
+				if mn.size == Size.Word or mn.size == Size.Invalid
+				{
+					opword |= 0x0080
+				}
+				else if mn.size == Size.Long
+				{
+					opword |= 0x00C0
+				}
+				else
+				{
+					ret new([]uint16), error("EXT only supports .w and .l sizes")
+				}
+				opword |= int64(dst.reg)
 			}
-			opword = int64(OPEXT)
-			if mn.size == Size.Word or mn.size == Size.Invalid
-			{
-				opword |= 0x0080
-			}
-			else if mn.size == Size.Long
-			{
-				opword |= 0x00C0
-			}
-			else
-			{
-				ret new([]uint16), error("EXT only supports .w and .l sizes")
-			}
-			opword |= int64(dst.reg)
-		}
-		else if v == "tas"
-		{
-			opword = int64(OPTAS)
-		}
-		else
-		{
-			ret new([]uint16), error("unsupported misc one-op instruction: " + mn.value)
+			case "tas":
+				opword = int64(OPTAS)
+			default:
+				ret new([]uint16), error("unsupported misc one-op instruction: " + mn.value)
 		}
 
 		if err != nil

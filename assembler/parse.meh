@@ -40,21 +40,16 @@ fn parseMnemonic(s:string) Mnemonic, error
 	mn.size = Size.Invalid
 	if len(parts) > 1
 	{
-		if parts[1] == "b" or parts[1] == "s"
+		match parts[1]
 		{
-			mn.size = Size.Byte
-		}
-		else if parts[1] == "w"
-		{
-			mn.size = Size.Word
-		}
-		else if parts[1] == "l"
-		{
-			mn.size = Size.Long
-		}
-		else
-		{
-			ret mn, error("invalid size suffix: " + parts[1])
+			case "b", "s":
+				mn.size = Size.Byte
+			case "w":
+				mn.size = Size.Word
+			case "l":
+				mn.size = Size.Long
+			default:
+				ret mn, error("invalid size suffix: " + parts[1])
 		}
 	}
 	ret mn, nil
@@ -665,29 +660,14 @@ extend class Assembler
 			}
 			if content[0] == byte('\\')
 			{
-				if content == "\\n"
+				match content
 				{
-					ret 10, nil
-				}
-				if content == "\\r"
-				{
-					ret 13, nil
-				}
-				if content == "\\t"
-				{
-					ret 9, nil
-				}
-				if content == "\\'"
-				{
-					ret 39, nil
-				}
-				if content == "\\\""
-				{
-					ret 34, nil
-				}
-				if content == "\\\\"
-				{
-					ret 92, nil
+					case "\\n": ret 10, nil
+					case "\\r": ret 13, nil
+					case "\\t": ret 9, nil
+					case "\\'": ret 39, nil
+					case "\\\"": ret 34, nil
+					case "\\\\": ret 92, nil
 				}
 				if len(content) >= 3 and (content[1] == byte('x') or content[1] == byte('X'))
 				{

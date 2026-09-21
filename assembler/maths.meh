@@ -18,32 +18,23 @@ extend class Assembler
 
 	fn assembleMath(mn:Mnemonic, operands:[]Operand) []uint16, error
 	{
-		v = strings.ToLower(mn.value)
-		if v == "add" or v == "adda" or v == "addq" or v == "addi"
+		match strings.ToLower(mn.value)
 		{
-			ret self.assembleAdd(mn, operands)
+			case "add", "adda", "addq", "addi":
+				ret self.assembleAdd(mn, operands)
+			case "sub", "suba", "subq", "subi":
+				ret self.assembleSub(mn, operands)
+			case "addx", "subx":
+				ret self.assembleAddxSubx(mn, operands)
+			case "muls", "mulu":
+				ret self.assembleMul(mn, operands)
+			case "divs", "divu":
+				ret self.assembleDiv(mn, operands)
+			case "neg", "negx":
+				ret self.assembleMisc(mn, operands)
+			default:
+				ret new([]uint16), error("unknown math instruction: " + mn.value)
 		}
-		if v == "sub" or v == "suba" or v == "subq" or v == "subi"
-		{
-			ret self.assembleSub(mn, operands)
-		}
-		if v == "addx" or v == "subx"
-		{
-			ret self.assembleAddxSubx(mn, operands)
-		}
-		if v == "muls" or v == "mulu"
-		{
-			ret self.assembleMul(mn, operands)
-		}
-		if v == "divs" or v == "divu"
-		{
-			ret self.assembleDiv(mn, operands)
-		}
-		if v == "neg" or v == "negx"
-		{
-			ret self.assembleMisc(mn, operands)
-		}
-		ret new([]uint16), error("unknown math instruction: " + mn.value)
 	}
 
 	fn assembleAdd(mn:Mnemonic, operands:[]Operand) []uint16, error

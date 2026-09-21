@@ -6,55 +6,33 @@
 
 fn shiftRotateType(name:string) int64
 {
-	if name == "asr"
+	ret match name
 	{
-		ret 0x0000
+		"asr": 0x0000
+		"asl": 0x0100
+		"lsr": 0x0008
+		"lsl": 0x0108
+		"ror": 0x0018
+		"rol": 0x0118
+		"roxr": 0x0010
+		"roxl": 0x0110
+		?: 0
 	}
-	if name == "asl"
-	{
-		ret 0x0100
-	}
-	if name == "lsr"
-	{
-		ret 0x0008
-	}
-	if name == "lsl"
-	{
-		ret 0x0108
-	}
-	if name == "ror"
-	{
-		ret 0x0018
-	}
-	if name == "rol"
-	{
-		ret 0x0118
-	}
-	if name == "roxr"
-	{
-		ret 0x0010
-	}
-	if name == "roxl"
-	{
-		ret 0x0110
-	}
-	ret 0
 }
 
 extend class Assembler
 {
 	fn assembleBitwise(mn:Mnemonic, operands:[]Operand) []uint16, error
 	{
-		v = strings.ToLower(mn.value)
-		if v == "asl" or v == "asr" or v == "lsl" or v == "lsr" or v == "rol" or v == "ror"
+		match strings.ToLower(mn.value)
 		{
-			ret self.assembleShiftRotate(mn, operands)
+			case "asl", "asr", "lsl", "lsr", "rol", "ror":
+				ret self.assembleShiftRotate(mn, operands)
+			case "btst", "bset", "bclr", "bchg":
+				ret self.assembleBitManipulation(mn, operands)
+			default:
+				ret new([]uint16), error("unknown bitwise instruction: " + mn.value)
 		}
-		if v == "btst" or v == "bset" or v == "bclr" or v == "bchg"
-		{
-			ret self.assembleBitManipulation(mn, operands)
-		}
-		ret new([]uint16), error("unknown bitwise instruction: " + mn.value)
 	}
 
 	fn assembleShiftRotate(mn:Mnemonic, operands:[]Operand) []uint16, error

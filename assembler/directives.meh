@@ -10,20 +10,13 @@ struct DcToken
 
 fn getElementSize(directive:string) int64
 {
-	d = strings.ToLower(strings.TrimPrefix(directive, "."))
-	if d == "dc.b" or d == "ds.b" or d == "dcb" or d == "dsb"
+	ret match strings.ToLower(strings.TrimPrefix(directive, "."))
 	{
-		ret 1
+		"dc.b", "ds.b", "dcb", "dsb": 1
+		"dc.w", "ds.w", "dcw", "dsw": 2
+		"dc.l", "ds.l", "dcl", "dsl": 4
+		?: 1
 	}
-	if d == "dc.w" or d == "ds.w" or d == "dcw" or d == "dsw"
-	{
-		ret 2
-	}
-	if d == "dc.l" or d == "ds.l" or d == "dcl" or d == "dsl"
-	{
-		ret 4
-	}
-	ret 1
 }
 
 fn splitDcValues(s:string) []DcToken
@@ -110,41 +103,43 @@ extend class Assembler
 		raw = strings.ToLower(n.parts[0])
 		dir = strings.TrimPrefix(raw, ".")
 
-		if dir == "org" or dir == "equ"
+		match dir
 		{
-			ret 0, nil
-		}
-		if dir == "even"
-		{
-			if pc % 2 != 0
+			case "org", "equ":
+				ret 0, nil
+			case "even":
 			{
-				ret 1, nil
+				if pc % 2 != 0
+				{
+					ret 1, nil
+				}
+				ret 0, nil
 			}
-			ret 0, nil
-		}
-		if dir == "dc.b" or dir == "dc.w" or dir == "dc.l"
-		{
-			if len(n.parts) < 2
+			case "dc.b", "dc.w", "dc.l":
 			{
-				ret 0, error(n.parts[0] + " requires at least one value")
+				if len(n.parts) < 2
+				{
+					ret 0, error(n.parts[0] + " requires at least one value")
+				}
+				values = strings.Join(n.parts[1:], " ")
+				ret self.calculateDcSize(dir, values), nil
 			}
-			values = strings.Join(n.parts[1:], " ")
-			ret self.calculateDcSize(dir, values), nil
-		}
-		if dir == "ds.b" or dir == "ds.w" or dir == "ds.l"
-		{
-			if len(n.parts) != 2
+			case "ds.b", "ds.w", "ds.l":
 			{
-				ret 0, error(n.parts[0] + " requires a single count argument")
+				if len(n.parts) != 2
+				{
+					ret 0, error(n.parts[0] + " requires a single count argument")
+				}
+				count, err = self.parseConstant(n.parts[1])
+				if err != nil
+				{
+					ret 0, error("invalid count for " + n.parts[0] + ": " + format("{}", err))
+				}
+				ret count * getElementSize(dir), nil
 			}
-			count, err = self.parseConstant(n.parts[1])
-			if err != nil
-			{
-				ret 0, error("invalid count for " + n.parts[0] + ": " + format("{}", err))
-			}
-			ret count * getElementSize(dir), nil
+			default:
+				ret 0, error("unknown directive: " + n.parts[0])
 		}
-		ret 0, error("unknown directive: " + n.parts[0])
 	}
 
 	fn generateDirectiveCode(n:Node) []byte, error
@@ -152,33 +147,35 @@ extend class Assembler
 		raw = strings.ToLower(n.parts[0])
 		dir = strings.TrimPrefix(raw, ".")
 
-		if dir == "org" or dir == "equ" or dir == "even"
+		match dir
 		{
-			ret new([]byte), nil
-		}
-		if dir == "dc.b" or dir == "dc.w" or dir == "dc.l"
-		{
-			if len(n.parts) < 2
+			case "org", "equ", "even":
+				ret new([]byte), nil
+			case "dc.b", "dc.w", "dc.l":
 			{
-				ret new([]byte), error(n.parts[0] + " requires at least one value")
+				if len(n.parts) < 2
+				{
+					ret new([]byte), error(n.parts[0] + " requires at least one value")
+				}
+				values = strings.Join(n.parts[1:], " ")
+				ret self.assembleDc(dir, values)
 			}
-			values = strings.Join(n.parts[1:], " ")
-			ret self.assembleDc(dir, values)
-		}
-		if dir == "ds.b" or dir == "ds.w" or dir == "ds.l"
-		{
-			if len(n.parts) != 2
+			case "ds.b", "ds.w", "ds.l":
 			{
-				ret new([]byte), error(n.parts[0] + " requires a single count argument")
+				if len(n.parts) != 2
+				{
+					ret new([]byte), error(n.parts[0] + " requires a single count argument")
+				}
+				count, err = self.parseConstant(n.parts[1])
+				if err != nil
+				{
+					ret new([]byte), error("invalid count for " + n.parts[0] + ": " + format("{}", err))
+				}
+				ret zeroBytes(count * getElementSize(dir)), nil
 			}
-			count, err = self.parseConstant(n.parts[1])
-			if err != nil
-			{
-				ret new([]byte), error("invalid count for " + n.parts[0] + ": " + format("{}", err))
-			}
-			ret zeroBytes(count * getElementSize(dir)), nil
+			default:
+				ret new([]byte), error("unknown directive: " + n.parts[0])
 		}
-		ret new([]byte), error("unknown directive: " + n.parts[0])
 	}
 
 	fn calculateDcSize(directive:string, values:string) int64

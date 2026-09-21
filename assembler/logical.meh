@@ -8,24 +8,19 @@ extend class Assembler
 {
 	fn assembleLogical(mn:Mnemonic, operands:[]Operand) []uint16, error
 	{
-		v = strings.ToLower(mn.value)
-		if v == "and" or v == "andi"
+		match strings.ToLower(mn.value)
 		{
-			ret self.assembleAnd(mn, operands)
+			case "and", "andi":
+				ret self.assembleAnd(mn, operands)
+			case "or", "ori":
+				ret self.assembleOr(mn, operands)
+			case "eor", "eori":
+				ret self.assembleEor(mn, operands)
+			case "not":
+				ret self.assembleNot(mn, operands)
+			default:
+				ret new([]uint16), error("unknown logical instruction: " + mn.value)
 		}
-		if v == "or" or v == "ori"
-		{
-			ret self.assembleOr(mn, operands)
-		}
-		if v == "eor" or v == "eori"
-		{
-			ret self.assembleEor(mn, operands)
-		}
-		if v == "not"
-		{
-			ret self.assembleNot(mn, operands)
-		}
-		ret new([]uint16), error("unknown logical instruction: " + mn.value)
 	}
 
 	fn assembleLogicalImmediate(baseOpcode:int64, mn:Mnemonic, src:Operand, dst:Operand) []uint16, error

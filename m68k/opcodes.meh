@@ -110,138 +110,48 @@ const OPJSR:uint16 = 0x4E80
 
 fn BranchOpcode(name:string) uint16, bool
 {
-	if name == "bra"
+	match name
 	{
-		ret OPBRA, true
+		case "bra": ret OPBRA, true
+		case "bsr": ret OPBSR, true
+		case "bhi": ret OPBHI, true
+		case "bls": ret OPBLS, true
+		case "bcc": ret OPBCC, true
+		case "bcs": ret OPBCS, true
+		case "bne": ret OPBNE, true
+		case "beq": ret OPBEQ, true
+		case "bvc": ret OPBVC, true
+		case "bvs": ret OPBVS, true
+		case "bpl": ret OPBPL, true
+		case "bmi": ret OPBMI, true
+		case "bge": ret OPBGE, true
+		case "blt": ret OPBLT, true
+		case "bgt": ret OPBGT, true
+		case "ble": ret OPBLE, true
+		default: ret 0, false
 	}
-	if name == "bsr"
-	{
-		ret OPBSR, true
-	}
-	if name == "bhi"
-	{
-		ret OPBHI, true
-	}
-	if name == "bls"
-	{
-		ret OPBLS, true
-	}
-	if name == "bcc"
-	{
-		ret OPBCC, true
-	}
-	if name == "bcs"
-	{
-		ret OPBCS, true
-	}
-	if name == "bne"
-	{
-		ret OPBNE, true
-	}
-	if name == "beq"
-	{
-		ret OPBEQ, true
-	}
-	if name == "bvc"
-	{
-		ret OPBVC, true
-	}
-	if name == "bvs"
-	{
-		ret OPBVS, true
-	}
-	if name == "bpl"
-	{
-		ret OPBPL, true
-	}
-	if name == "bmi"
-	{
-		ret OPBMI, true
-	}
-	if name == "bge"
-	{
-		ret OPBGE, true
-	}
-	if name == "blt"
-	{
-		ret OPBLT, true
-	}
-	if name == "bgt"
-	{
-		ret OPBGT, true
-	}
-	if name == "ble"
-	{
-		ret OPBLE, true
-	}
-	ret 0, false
 }
 
 fn ConditionCode(name:string) uint16, bool
 {
-	if name == "t"
+	match name
 	{
-		ret 0x0, true
+		case "t": ret 0x0, true
+		case "f": ret 0x1, true
+		case "hi": ret 0x2, true
+		case "ls": ret 0x3, true
+		case "cc": ret 0x4, true
+		case "cs": ret 0x5, true
+		case "ne": ret 0x6, true
+		case "eq": ret 0x7, true
+		case "vc": ret 0x8, true
+		case "vs": ret 0x9, true
+		case "pl": ret 0xA, true
+		case "mi": ret 0xB, true
+		case "ge": ret 0xC, true
+		case "lt": ret 0xD, true
+		case "gt": ret 0xE, true
+		case "le": ret 0xF, true
+		default: ret 0, false
 	}
-	if name == "f"
-	{
-		ret 0x1, true
-	}
-	if name == "hi"
-	{
-		ret 0x2, true
-	}
-	if name == "ls"
-	{
-		ret 0x3, true
-	}
-	if name == "cc"
-	{
-		ret 0x4, true
-	}
-	if name == "cs"
-	{
-		ret 0x5, true
-	}
-	if name == "ne"
-	{
-		ret 0x6, true
-	}
-	if name == "eq"
-	{
-		ret 0x7, true
-	}
-	if name == "vc"
-	{
-		ret 0x8, true
-	}
-	if name == "vs"
-	{
-		ret 0x9, true
-	}
-	if name == "pl"
-	{
-		ret 0xA, true
-	}
-	if name == "mi"
-	{
-		ret 0xB, true
-	}
-	if name == "ge"
-	{
-		ret 0xC, true
-	}
-	if name == "lt"
-	{
-		ret 0xD, true
-	}
-	if name == "gt"
-	{
-		ret 0xE, true
-	}
-	if name == "le"
-	{
-		ret 0xF, true
-	}
-	ret 0, false
 }

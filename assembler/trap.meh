@@ -17,16 +17,15 @@ extend class Assembler
 {
 	fn assembleTrap(mn:Mnemonic, operands:[]Operand) []uint16, error
 	{
-		v = strings.ToLower(mn.value)
-		if v == "trap"
+		match strings.ToLower(mn.value)
 		{
-			ret self.assembleTrapImmediate(operands)
+			case "trap":
+				ret self.assembleTrapImmediate(operands)
+			case "trapv":
+				ret assembleTrapv(operands)
+			default:
+				ret new([]uint16), error("unknown trap instruction: " + mn.value)
 		}
-		if v == "trapv"
-		{
-			ret assembleTrapv(operands)
-		}
-		ret new([]uint16), error("unknown trap instruction: " + mn.value)
 	}
 
 	fn assembleTrapImmediate(operands:[]Operand) []uint16, error

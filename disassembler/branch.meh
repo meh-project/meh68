@@ -12,14 +12,12 @@ fn isBranchMnemonic(val:string) bool
 	{
 		base = val[:idx]
 	}
-	if base == "bra" or base == "bsr" or base == "bhi" or base == "bls" or
-		base == "bcc" or base == "bcs" or base == "bne" or base == "beq" or
-		base == "bvc" or base == "bvs" or base == "bpl" or base == "bmi" or
-		base == "bge" or base == "blt" or base == "bgt" or base == "ble"
+	ret match base
 	{
-		ret true
+		"bra", "bsr", "bhi", "bls", "bcc", "bcs", "bne", "beq",
+			"bvc", "bvs", "bpl", "bmi", "bge", "blt", "bgt", "ble": true
+		?: strings.HasPrefix(base, "db")
 	}
-	ret strings.HasPrefix(base, "db")
 }
 
 fn condName(cond:int64) string

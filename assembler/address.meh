@@ -8,16 +8,15 @@ extend class Assembler
 {
 	fn assembleAddressMode(mn:Mnemonic, operands:[]Operand, pc:int64) []uint16, error
 	{
-		v = strings.ToLower(mn.value)
-		if v == "lea"
+		match strings.ToLower(mn.value)
 		{
-			ret self.assembleLea(operands)
+			case "lea":
+				ret self.assembleLea(operands)
+			case "pea":
+				ret self.assemblePea(operands)
+			default:
+				ret new([]uint16), error("unknown address mode instruction: " + mn.value)
 		}
-		if v == "pea"
-		{
-			ret self.assemblePea(operands)
-		}
-		ret new([]uint16), error("unknown address mode instruction: " + mn.value)
 	}
 
 	fn assembleLea(operands:[]Operand) []uint16, error

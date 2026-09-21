@@ -56,15 +56,14 @@ extend class Assembler
 {
 	fn assembleStack(mn:Mnemonic, operands:[]Operand) []uint16, error
 	{
-		v = strings.ToLower(mn.value)
-		if v == "link"
+		match strings.ToLower(mn.value)
 		{
-			ret assembleLink(operands)
+			case "link":
+				ret assembleLink(operands)
+			case "unlk":
+				ret assembleUnlk(operands)
+			default:
+				ret new([]uint16), error("unknown stack instruction: " + mn.value)
 		}
-		if v == "unlk"
-		{
-			ret assembleUnlk(operands)
-		}
-		ret new([]uint16), error("unknown stack instruction: " + mn.value)
 	}
 }

@@ -8,20 +8,17 @@ extend class Assembler
 {
 	fn assembleBcd(mn:Mnemonic, operands:[]Operand) []uint16, error
 	{
-		v = strings.ToLower(mn.value)
-		if v == "abcd"
+		match strings.ToLower(mn.value)
 		{
-			ret self.assembleAbcdSbcd(true, operands)
+			case "abcd":
+				ret self.assembleAbcdSbcd(true, operands)
+			case "sbcd":
+				ret self.assembleAbcdSbcd(false, operands)
+			case "nbcd":
+				ret self.assembleNbcd(operands)
+			default:
+				ret new([]uint16), error("unknown BCD instruction: " + mn.value)
 		}
-		if v == "sbcd"
-		{
-			ret self.assembleAbcdSbcd(false, operands)
-		}
-		if v == "nbcd"
-		{
-			ret self.assembleNbcd(operands)
-		}
-		ret new([]uint16), error("unknown BCD instruction: " + mn.value)
 	}
 
 	fn assembleAbcdSbcd(isAdd:bool, operands:[]Operand) []uint16, error
