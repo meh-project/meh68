@@ -137,17 +137,11 @@ extend class Assembler
 			}
 
 			opword:int64 = 0x0800
-			if mnLower == "bchg"
+			match mnLower
 			{
-				opword = 0x0840
-			}
-			else if mnLower == "bclr"
-			{
-				opword = 0x0880
-			}
-			else if mnLower == "bset"
-			{
-				opword = 0x08C0
+				case "bchg": opword = 0x0840
+				case "bclr": opword = 0x0880
+				case "bset": opword = 0x08C0
 			}
 
 			eaBits, eaExt, err2 = self.encodeEA(dst, eaSize)
@@ -187,25 +181,13 @@ extend class Assembler
 		}
 		opword |= int64(eaBits)
 
-		if mnLower == "btst"
+		match mnLower
 		{
-			opword |= 0x0000
-		}
-		else if mnLower == "bchg"
-		{
-			opword |= 0x0040
-		}
-		else if mnLower == "bclr"
-		{
-			opword |= 0x0080
-		}
-		else if mnLower == "bset"
-		{
-			opword |= 0x00C0
-		}
-		else
-		{
-			ret new([]uint16), error("invalid bit operation: " + mn.value)
+			case "btst": opword |= 0x0000
+			case "bchg": opword |= 0x0040
+			case "bclr": opword |= 0x0080
+			case "bset": opword |= 0x00C0
+			default: ret new([]uint16), error("invalid bit operation: " + mn.value)
 		}
 
 		words = [uint16(opword & 0xFFFF)]
