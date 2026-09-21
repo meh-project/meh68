@@ -66,12 +66,7 @@ extend class Assembler
 		}
 		opword |= int64(eaBits)
 
-		words = [uint16(opword & 0xFFFF)]
-		for e = ext
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, ext), nil
 	}
 
 	fn assembleCmpa(mn:Mnemonic, src:Operand, dst:Operand) []uint16, error
@@ -96,12 +91,7 @@ extend class Assembler
 		}
 		opword |= int64(eaBits)
 
-		words = [uint16(opword & 0xFFFF)]
-		for e = ext
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, ext), nil
 	}
 
 	fn assembleCmpi(mn:Mnemonic, src:Operand, dst:Operand) []uint16, error
@@ -124,16 +114,7 @@ extend class Assembler
 		}
 		opword |= int64(eaBits)
 
-		words = [uint16(opword & 0xFFFF)]
-		for e = src.extensionWords
-		{
-			words.append(e)
-		}
-		for e = eaExt
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, src.extensionWords, eaExt), nil
 	}
 
 	fn assembleTst(mn:Mnemonic, operands:[]Operand) []uint16, error
@@ -162,12 +143,7 @@ extend class Assembler
 		}
 		opword |= int64(eaBits)
 
-		words = [uint16(opword & 0xFFFF)]
-		for e = ext
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, ext), nil
 	}
 
 	fn assembleChk(operands:[]Operand) []uint16, error
@@ -194,11 +170,6 @@ extend class Assembler
 		}
 		opword |= int64(eaBits)
 
-		words = [uint16(opword & 0xFFFF)]
-		for e = ext
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, ext), nil
 	}
 }

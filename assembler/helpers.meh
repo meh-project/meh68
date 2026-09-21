@@ -42,6 +42,21 @@ fn applyAddrSize(opword:int64, size:Size) int64, error
 	ret 0, error("unsupported size for this instruction")
 }
 
+// encodeWords returns the opword followed by the extension words from
+// each supplied list, in order.
+fn encodeWords(opword:int64, lists:...[]uint16) []uint16
+{
+	words = [uint16(opword & 0xFFFF)]
+	for list = lists
+	{
+		for w = list
+		{
+			words.append(w)
+		}
+	}
+	ret words
+}
+
 fn reverseByte(b:int64) int64
 {
 	r:int64 = 0

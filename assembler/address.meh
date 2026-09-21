@@ -42,12 +42,7 @@ extend class Assembler
 			ret new([]uint16), err
 		}
 		opword |= int64(eaBits)
-		words = [uint16(opword & 0xFFFF)]
-		for e = eaExt
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, eaExt), nil
 	}
 
 	fn assemblePea(operands:[]Operand) []uint16, error
@@ -65,11 +60,6 @@ extend class Assembler
 			ret new([]uint16), err
 		}
 		opword |= int64(eaBits)
-		words = [uint16(opword & 0xFFFF)]
-		for e = eaExt
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, eaExt), nil
 	}
 }

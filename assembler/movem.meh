@@ -151,12 +151,7 @@ extend class Assembler
 			regmask = reverseMovemMask(regmask)
 		}
 
-		words = [uint16(opword & 0xFFFF), regmask]
-		for e = dstExt
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, [regmask], dstExt), nil
 	}
 
 	fn assembleMovemLoad(src:Operand, dst:Operand, sz:Size) []uint16, error
@@ -182,11 +177,6 @@ extend class Assembler
 		opword |= 0x0400
 		opword |= int64(srcEA)
 
-		words = [uint16(opword & 0xFFFF), regmask]
-		for e = srcExt
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, [regmask], srcExt), nil
 	}
 }

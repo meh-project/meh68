@@ -165,11 +165,6 @@ extend class Assembler
 		}
 
 		opword |= int64(eaBits)
-		words = [uint16(opword & 0xFFFF)]
-		for e = extWords
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, extWords), nil
 	}
 }

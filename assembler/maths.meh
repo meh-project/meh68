@@ -102,12 +102,7 @@ extend class Assembler
 				ret new([]uint16), err2
 			}
 			opword |= int64(eaBits)
-			words = [uint16(opword & 0xFFFF)]
-			for e = ext
-			{
-				words.append(e)
-			}
-			ret words, nil
+			ret encodeWords(opword, ext), nil
 		}
 
 		if operandIsImmediate(src)
@@ -142,16 +137,7 @@ extend class Assembler
 				immExt = [uint16(val & 0xFFFF)]
 			}
 
-			words = [uint16(opword & 0xFFFF)]
-			for e = immExt
-			{
-				words.append(e)
-			}
-			for e = ext
-			{
-				words.append(e)
-			}
-			ret words, nil
+			ret encodeWords(opword, immExt, ext), nil
 		}
 
 		if dst.mode == ModeAddr
@@ -170,12 +156,7 @@ extend class Assembler
 				ret new([]uint16), err2
 			}
 			opword |= int64(eaBits)
-			words = [uint16(opword & 0xFFFF)]
-			for e = ext
-			{
-				words.append(e)
-			}
-			ret words, nil
+			ret encodeWords(opword, ext), nil
 		}
 
 		opword = op
@@ -204,12 +185,7 @@ extend class Assembler
 		}
 
 		opword |= int64(eaBits)
-		words = [uint16(opword & 0xFFFF)]
-		for e = ext
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, ext), nil
 	}
 
 	fn assembleAddxSubx(mn:Mnemonic, operands:[]Operand) []uint16, error
@@ -288,12 +264,7 @@ extend class Assembler
 			ret new([]uint16), err
 		}
 		opword |= int64(eaBits)
-		words = [uint16(opword & 0xFFFF)]
-		for e = ext
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, ext), nil
 	}
 
 	fn assembleDiv(mn:Mnemonic, operands:[]Operand) []uint16, error
@@ -331,11 +302,6 @@ extend class Assembler
 			ret new([]uint16), err
 		}
 		opword |= int64(eaBits)
-		words = [uint16(opword & 0xFFFF)]
-		for e = ext
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, ext), nil
 	}
 }

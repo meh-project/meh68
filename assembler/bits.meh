@@ -56,12 +56,7 @@ extend class Assembler
 				ret new([]uint16), err
 			}
 			opword |= int64(eaBits)
-			words = [uint16(opword & 0xFFFF)]
-			for e = ext
-			{
-				words.append(e)
-			}
-			ret words, nil
+			ret encodeWords(opword, ext), nil
 		}
 
 		if len(operands) == 2
@@ -154,16 +149,7 @@ extend class Assembler
 			bitNum = val & (bitModulo - 1)
 			ext = [uint16(bitNum & 0x00FF)]
 
-			words = [uint16(opword & 0xFFFF)]
-			for e = ext
-			{
-				words.append(e)
-			}
-			for e = eaExt
-			{
-				words.append(e)
-			}
-			ret words, nil
+			ret encodeWords(opword, ext, eaExt), nil
 		}
 
 		if src.mode != ModeData
@@ -190,11 +176,6 @@ extend class Assembler
 			default: ret new([]uint16), error("invalid bit operation: " + mn.value)
 		}
 
-		words = [uint16(opword & 0xFFFF)]
-		for e = eaExt
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, eaExt), nil
 	}
 }

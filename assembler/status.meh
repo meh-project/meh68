@@ -129,12 +129,7 @@ extend class Assembler
 		}
 		opword:int64 = int64(OPMOVEToSR)
 		opword |= int64(eaBits)
-		words = [uint16(opword & 0xFFFF)]
-		for e = eaExt
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, eaExt), nil
 	}
 
 	fn assembleMoveToCcr(src:Operand) []uint16, error
@@ -146,12 +141,7 @@ extend class Assembler
 		}
 		opword:int64 = int64(OPMOVEToCCR)
 		opword |= int64(eaBits)
-		words = [uint16(opword & 0xFFFF)]
-		for e = eaExt
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, eaExt), nil
 	}
 
 	fn assembleMoveFromSr(dst:Operand) []uint16, error
@@ -163,12 +153,7 @@ extend class Assembler
 		}
 		opword:int64 = int64(OPMOVEFromSR)
 		opword |= int64(eaBits)
-		words = [uint16(opword & 0xFFFF)]
-		for e = eaExt
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, eaExt), nil
 	}
 
 	fn assembleMoveFromCcr(dst:Operand) []uint16, error
@@ -180,11 +165,6 @@ extend class Assembler
 		}
 		opword:int64 = int64(OPMOVEFromCCR)
 		opword |= int64(eaBits)
-		words = [uint16(opword & 0xFFFF)]
-		for e = eaExt
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, eaExt), nil
 	}
 }

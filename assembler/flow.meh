@@ -111,12 +111,7 @@ extend class Assembler
 		}
 		opword |= int64(eaBits)
 
-		words = [uint16(opword & 0xFFFF)]
-		for e = eaExt
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, eaExt), nil
 	}
 
 	fn assembleBra(mn:Mnemonic, operands:[]Operand, pc:int64, size:int64) []uint16, error
@@ -185,12 +180,7 @@ extend class Assembler
 		opword |= int64(condCode) << 8
 		opword |= (int64(dst.mode) << 3) | int64(dst.reg)
 
-		words = [uint16(opword & 0xFFFF)]
-		for e = dst.extensionWords
-		{
-			words.append(e)
-		}
-		ret words, nil
+		ret encodeWords(opword, dst.extensionWords), nil
 	}
 
 	fn assembleDbcc(mn:Mnemonic, operands:[]Operand, pc:int64) []uint16, error
