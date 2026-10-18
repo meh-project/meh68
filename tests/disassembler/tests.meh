@@ -1,5 +1,7 @@
 @mod disassemblertests
 @inc test
+@inc os
+@inc assembler
 @inc strings
 @dot strings
 @testinc disassembler
@@ -257,4 +259,56 @@ fn testOverlappingTarget(t:test.Tester)
 		ret
 	}
 	t.expect(strings.Contains(out, "loc_0004:"), "expected loc_0004 label")
+}
+
+fn fixtureBytes(s:string) []byte
+{
+	out = new([]byte)
+	for i = 0; i + 1 < len(s); i += 2
+	{
+		a = s[i]
+		b = s[i + 1]
+		x:int64 = int64(a) - 48
+		y:int64 = int64(b) - 48
+		if a >= 97 { x = int64(a) - 87 }
+		if b >= 97 { y = int64(b) - 87 }
+		out.append(byte(x * 16 + y))
+	}
+	ret out
+}
+
+fn testReferenceExtensionLengths(t:test.Tester)
+{
+	data, err = os.Readfile("tests/fixtures/mc68000.tsv")
+	if err != nil { t.fail(format("read reference fixtures: {}", err)); ret }
+	for line = strings.SplitLines(data)
+	{
+		if line == "" or strings.HasPrefix(line, "#") { continue }
+		fields = strings.Split(line, "\t")
+		if strings.Contains(fields[1], "\\n") { continue }
+		bytes = fixtureBytes(fields[2])
+		op = uint16(bytes[0]) << 8 | uint16(bytes[1])
+		mn, ops, used = disassembler.Decode(op, 0, bytes[2:])
+		t.equal(used + 2, len(bytes), fields[1] + " extension length")
+		_, aerr = assembler.Assemble(mn + " " + ops, 0)
+		t.expect(aerr == nil, fields[1] + " decodes to legal MC68000 assembly: " + mn + " " + ops)
+	}
+}
+
+fn testChangedDecodeForms(t:test.Tester)
+{
+	checkDecode(t, "immediate count", 0xE34F, new([]byte), "lsl.w", "#1,d7")
+	checkDecode(t, "register count", 0xEEAF, new([]byte), "lsr.l", "d7,d7")
+	checkDecode(t, "extended rotate", 0xE390, new([]byte), "roxl.l", "#1,d0")
+	checkDecode(t, "memory rotate", 0xE7E8, [byte(0xFF),byte(0xFE)], "rol.w", "-2(a0)")
+	checkDecode(t, "addx memory", 0xDF08, new([]byte), "addx.b", "-(a0),-(a7)")
+	checkDecode(t, "sbcd", 0x8F08, new([]byte), "sbcd", "-(a0),-(a7)")
+	checkDecode(t, "abcd", 0xCF00, new([]byte), "abcd", "d0,d7")
+	checkDecode(t, "unequal exg", 0xC141, new([]byte), "exg", "d0,d1")
+	checkDecode(t, "chk", 0x4F90, new([]byte), "chk.w", "(a0),d7")
+	checkDecode(t, "signed multiply", 0xCFC0, new([]byte), "muls.w", "d0,d7")
+	checkDecode(t, "unsigned divide", 0x8EC0, new([]byte), "divu.w", "d0,d7")
+	checkDecode(t, "address compare long", 0xBFC0, new([]byte), "cmpa.l", "d0,a7")
+	checkDecode(t, "original CPU FF branch", 0x60FF, new([]byte), "bra", "-1")
+	checkDecode(t, "unsigned bit field", 0x0800, [byte(0),byte(255)], "btst", "#255,d0")
 }

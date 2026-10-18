@@ -59,6 +59,7 @@ class AddrQueue
 
 fn isTerminal(mn:string) bool
 {
+	mn = strings.Split(mn, ".")[0]
 	ret mn == "rts" or mn == "rte" or mn == "rtr" or mn == "jmp" or mn == "bra"
 }
 
@@ -163,7 +164,7 @@ fn Disassemble(code:[]byte) string, error
 				}
 			}
 
-			if target >= 0
+			if target >= 0 and target <= len(code) and target % 2 == 0
 			{
 				targetAddr = uint32(target)
 				q.push(targetAddr)
@@ -183,6 +184,11 @@ fn Disassemble(code:[]byte) string, error
 		}
 	}
 
+	// Collect PC targets before rendering so backward references get labels too.
+	for addr, inst = instructions
+	{
+		if inst.isCode { _ = resolvePCRelativeOperands(inst.operands, relativeInstructionBase(inst), labelTargets, len(code), true) }
+	}
 	out = new([]string)
 	pc = 0
 	totalLen = int64(len(code))
@@ -297,7 +303,7 @@ fn Disassemble(code:[]byte) string, error
 					target = a
 				}
 			}
-			if target >= 0
+			if target >= 0 and target <= totalLen and target % 2 == 0 and (inst.mnemonic != "jsr" or (inst.op & EAMask) == 0x39)
 			{
 				labelType = int64(LabelType.JumpTarget)
 				targetAddr = uint32(target)
@@ -339,7 +345,10 @@ fn Disassemble(code:[]byte) string, error
 			}
 		}
 
-		finalOperands = resolvePCRelativeOperands(finalOperands, int64(inst.address), labelTargets)
+		if inst.mnemonic != "jmp" and inst.mnemonic != "jsr"
+		{
+			finalOperands = resolvePCRelativeOperands(finalOperands, relativeInstructionBase(inst), labelTargets, len(code), false)
+		}
 
 		if strings.HasPrefix(inst.mnemonic, "movep")
 		{
@@ -506,7 +515,7 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 	if ((op & 0xF130) == 0xD100 or (op & 0xF130) == 0x9100) and (op & 0x00C0) != 0x00C0 { ret decodeAddxSubx(op, pc, code) }
 	if (op & 0xF1C0) == OPCHK { ret decodeChk(op, pc, code) }
 	hi = op & HighNibbleMask
-	if (op & 0xF0C8) == OPDBcc
+	if (op & 0xF0F8) == OPDBcc
 	{
 		rw, r2, r3 = decodeDbcc(op, pc, code)
 		ret rw, r2, r3
@@ -586,7 +595,7 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 	}
 	if (op & HighNibbleMask) == 0xB000
 	{
-		if (op & 0xF138) == 0xB108
+		if (op & 0xF138) == 0xB108 and (op & 0x00C0) != 0x00C0
 		{
 			rw, r2, r3 = decodeCmpm(op)
 			ret rw, r2, r3

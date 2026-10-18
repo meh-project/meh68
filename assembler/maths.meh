@@ -140,21 +140,7 @@ extend class Assembler
 			}
 			opword |= int64(eaBits)
 
-			val, err3 = self.parseConstant(src.raw)
-			if err3 != nil
-			{
-				ret new([]uint16), err3
-			}
-
-			immExt:[]uint16 = new([]uint16)
-			if mn.size == Size.Long
-			{
-				immExt = [uint16(val >> 16), uint16(val)]
-			}
-			else
-			{
-				immExt = [uint16(val)]
-			}
+			immExt = src.extensionWords
 
 			ret encodeWords(opword, immExt, ext), nil
 		}

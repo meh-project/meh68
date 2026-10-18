@@ -13,7 +13,9 @@ fn decodeBitManipulation(op:uint16, pc:int64, code:[]byte) string, string, int64
 
 	if (op & HighByteMask) == BitManipulationStatic
 	{
-		immText, immUsed = readImmediateBySize(code, pc, 0)
+		if pc < 0 or pc + 2 > len(code) { ret mnBase, "?", 0 }
+		immText = format("#{}", int64(ReadU16(code, pc) & 255))
+		immUsed:int64 = 2
 		used += immUsed
 		ea = op & EAMask
 

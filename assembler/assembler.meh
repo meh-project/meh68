@@ -11,12 +11,14 @@ const RegStatus:uint16 = 0xFFFF
 class Assembler
 {
 	symbols:map[string]int64
+	equates:map[string]string
 	labels:map[string]int64
 	outputPos:int64
 	baseAddress:int64
 	fn init()
 	{
 		self.symbols = new(map[string]int64)
+		self.equates = new(map[string]string)
 		self.labels = new(map[string]int64)
 	}
 }
@@ -79,9 +81,20 @@ extend class Assembler
 {
 	fn assemble(src:string, baseAddress:int64) []byte, error
 	{
+		if baseAddress < 0 or baseAddress > 4294967295 { ret new([]byte), error("base address out of range") }
 		self.baseAddress = baseAddress
 		src = strings.Replace(src, "\r\n", "\n")
 		lines = strings.Split(src, "\n")
+		// Declare labels before parsing constants so forward data/immediate references work.
+		for rawLine = lines
+		{
+			line, lerr = cleanLine(rawLine)
+			if lerr != nil { continue }
+			colon = strings.IndexByte(line, 58)
+			if colon > 0 and isBareLabel(strings.Trim(line[:colon])) { self.labels[strings.ToLower(strings.Trim(line[:colon]))] = baseAddress }
+			fields = strings.Fields(line)
+			if len(fields) >= 3 and strings.EqualFold(fields[1], "equ") { self.equates[strings.ToLower(fields[0])] = strings.Join(fields[2:], " ") }
+		}
 		nodes, err = self.parseLines(lines)
 		if err != nil
 		{
@@ -127,6 +140,8 @@ extend class Assembler
 				if dirName == "org"
 				{
 					addr, aerr = self.parseConstant(n.parts[1])
+					if aerr != nil { ret new([]byte), aerr }
+					if addr < 0 or addr > 4294967295 { ret new([]byte), error("origin out of range") }
 					pc = addr
 					self.outputPos = pc - baseAddress
 					continue
@@ -210,6 +225,7 @@ extend class Assembler
 					{
 						ret false, err
 					}
+					if addr < 0 or addr > 4294967295 { ret false, error("origin out of range") }
 					pc = addr
 					continue
 				}
@@ -254,6 +270,7 @@ extend class Assembler
 
 	fn generateInstructionCode(n:Node, pc:int64, finalPass:bool) []uint16, error
 	{
+		if pc % 2 != 0 { ret new([]uint16), error("instruction address must be even") }
 		operands:[]Operand = new([]Operand)
 		for o = n.operands
 		{
@@ -270,6 +287,11 @@ extend class Assembler
 			{
 				if IsBranchMnemonic(n.mnemonic.value) { continue }
 				target, ok = self.labels[op.label]
+				if !ok
+				{
+					target, constErr = self.parseConstant(op.label)
+					ok = constErr == nil
+				}
 				if !ok
 				{
 					if finalPass
@@ -442,7 +464,7 @@ extend class Assembler
 				{
 					expr = strings.Join(opFields[1:], " ")
 				}
-				val, err = self.parseConstant(expr)
+				_, err = self.parseConstant(expr)
 				if err != nil
 				{
 					ret new([]Node), error(format("line {}: invalid equ value for {}: {}", i + 1, mnemonic, err))
@@ -450,7 +472,7 @@ extend class Assembler
 				key = strings.ToLower(mnemonic)
 				if !isBareLabel(key) or definitions.contains(key) { ret new([]Node), error("invalid or duplicate symbol: " + key) }
 				definitions.add(key)
-				self.symbols[key] = val
+				self.equates[key] = expr
 				continue
 			}
 

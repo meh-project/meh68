@@ -1,5 +1,6 @@
 @mod roundtriptests
 @inc test
+@inc os
 @inc strings
 @dot strings
 @inc assembler
@@ -108,5 +109,18 @@ fn testRoundTripOverlapping(t:test.Tester)
 			t.fail(format("overlap mismatch at {}: {:02x} != {:02x}", i, got[i], code[i]))
 			ret
 		}
+	}
+}
+
+fn testReferenceRoundTrips(t:test.Tester)
+{
+	data, err = os.Readfile("tests/fixtures/mc68000.tsv")
+	if err != nil { t.fail(format("read reference fixtures: {}", err)); ret }
+	for line = strings.SplitLines(data)
+	{
+		if line == "" or strings.HasPrefix(line, "#") { continue }
+		fields = strings.Split(line, "\t")
+		src = strings.Replace(fields[1], "\\n", "\n")
+		roundTrip(t, fields[1], src + "\nrts")
 	}
 }

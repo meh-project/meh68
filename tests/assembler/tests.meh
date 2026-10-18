@@ -1,6 +1,8 @@
 @mod assemblertests
 @inc test
 @inc os
+@inc strings
+@dot strings
 @inc assembler
 
 fn hexString(data:[]byte) string
@@ -279,4 +281,126 @@ fn testIntegrationCombinedCodeAndData(t:test.Tester)
 	expected += "20737472696e672e000000deadbeef005645523100000000414243000000436"
 	expected += "f7079726967687420284329203230323500000000"
 	check(t, src, expected)
+}
+
+// Expected bytes come from the independent vasm MC68000 backend; see
+// tests/fixtures/README.md for the manual cross-check and provenance.
+fn checkReferenceFamily(t:test.Tester, family:string)
+{
+	data, err = os.Readfile("tests/fixtures/mc68000.tsv")
+	if err != nil { t.fail(format("read reference fixtures: {}", err)); ret }
+	for line = strings.SplitLines(data)
+	{
+		if line == "" or strings.HasPrefix(line, "#") { continue }
+		fields = strings.Split(line, "\t")
+		if len(fields) != 3 { t.fail("invalid encoding fixture: " + line); continue }
+		if fields[0] == family { check(t, strings.Replace(fields[1], "\\n", "\n"), fields[2]) }
+	}
+}
+
+fn testReferenceMove(t:test.Tester) { checkReferenceFamily(t, "move") }
+fn testReferenceArithmetic(t:test.Tester) { checkReferenceFamily(t, "arithmetic") }
+fn testReferenceImmediate(t:test.Tester) { checkReferenceFamily(t, "immediate") }
+fn testReferenceLogical(t:test.Tester) { checkReferenceFamily(t, "logical") }
+fn testReferenceUnary(t:test.Tester) { checkReferenceFamily(t, "unary") }
+fn testReferenceExtend(t:test.Tester) { checkReferenceFamily(t, "extend") }
+fn testReferenceCompare(t:test.Tester) { checkReferenceFamily(t, "compare") }
+fn testReferenceAddress(t:test.Tester) { checkReferenceFamily(t, "address") }
+fn testReferenceMovem(t:test.Tester) { checkReferenceFamily(t, "movem") }
+fn testReferenceMovep(t:test.Tester) { checkReferenceFamily(t, "movep") }
+fn testReferenceShift(t:test.Tester) { checkReferenceFamily(t, "shift") }
+fn testReferenceBit(t:test.Tester) { checkReferenceFamily(t, "bit") }
+fn testReferenceBcd(t:test.Tester) { checkReferenceFamily(t, "bcd") }
+fn testReferenceControl(t:test.Tester) { checkReferenceFamily(t, "control") }
+fn testReferenceCondition(t:test.Tester) { checkReferenceFamily(t, "condition") }
+fn testReferenceBranch(t:test.Tester) { checkReferenceFamily(t, "branch") }
+fn testReferenceStatus(t:test.Tester) { checkReferenceFamily(t, "status") }
+fn testReferenceStack(t:test.Tester) { checkReferenceFamily(t, "stack") }
+fn testReferenceExchange(t:test.Tester) { checkReferenceFamily(t, "exchange") }
+fn testReferenceSystem(t:test.Tester) { checkReferenceFamily(t, "system") }
+
+fn reject(t:test.Tester, src:string)
+{
+	_, err = assembler.Assemble(src, 0)
+	if err == nil { t.fail("expected rejection: " + src); ret }
+	t.expect(err.str() != "", "useful error for " + src)
+}
+
+fn testMalformedSyntax(t:test.Tester)
+{
+	for src = ["org", ".org", "org -1", "org $100000000", "even 1", "dc.b", "dc.b ,1", "dc.w 1,", "dc.l 1,,2", "dc.b 'abc", "dc.b 'a' 'b'", "dc.b 'a'x", "move.w d0,,d1", "move.w d0,d1,", "move.w (a0,d0", "move.w a0),d0", "move.w.b d0,d1", "move.s d0,d1", "bogus d0", ": nop", "1bad: nop", "foo: nop\nFOO: nop", "foo equ 1\nFOO equ 2", "foo: nop\nfoo equ 1", "foo equ 1\nfoo: nop", "foo equ bar\nbar equ foo", "foo equ missing", "ds.b -1", "ds.w -1", "ds.l -1", "ds.l $40000000", "ds.b $100000000", "ds.b 99999999999999999999", "ds.b 1\nnop", "move.w #'',d0", "move.w #'AB',d0", "move.w #$10000000000000000,d0", "move.w #$xyz,d0", "move.w #,d0", "bra missing", "dbra d0,missing", "move.w missing(pc),d0"]
+	{
+		reject(t, src)
+	}
+}
+
+fn testIllegalInstructionForms(t:test.Tester)
+{
+	for src = ["nop d0", "nop.w", "rts d0", "rte #1", "rtr a0", "reset.w", "trapv d0", "stop", "stop d0", "stop #$10000", "stop #-32769", "stop.l #1", "trap #-1", "trap #16", "trap.w #1", "moveq #128,d0", "moveq #-129,d0", "moveq d0,d1", "moveq #1,a0", "moveq.w #1,d0", "movea.w d0,d1", "movea.b d0,a0", "move.b a0,d0", "move.b d0,a0", "move.w d0,#1", "move.w d0,(4,pc)", "addq.w #0,d0", "subq.l #9,d0", "addq.w d0,d1", "addq.b #1,a0", "addi.w #1,a0", "subi.w d0,d1", "adda.w d0,d1", "suba.b d0,a0", "add.w (a0),(a1)", "and.w a0,d0", "or.w (a0),(a1)", "andi.w d0,d1", "eori.w #1,a0", "cmpi.w #1,(2,pc)", "cmpm.w (a0),(a1)", "cmpm.w d0,d1", "cmpa.b d0,a0", "tst.w #1", "clr.w a0", "neg.w (4,pc)", "not.w #1", "tas.w d0", "nbcd.w d0", "abcd.w d0,d1", "sbcd (a0),(a1)", "mulu.l d0,d1", "muls.w a0,d1", "divu.b d0,d1", "divs.w d0,a1", "chk.l d0,d1", "lea d0,a0", "lea (a0)+,a1", "lea.w (a0),a0", "pea -(a0)", "pea.w (a0)", "jmp d0", "jsr (a0)+", "swap a0", "swap.l d0", "ext.b d0", "ext.w (a0)", "exg d0,(a0)", "link a0,#65536", "link.l a0,#1", "unlk d0", "movem.w d0,(a0)+", "movem.w -(a0),d0", "movem.w d0,(4,pc)", "movem.w d0,#1", "movem.w (a0),#1", "movem.b d0,(a0)", "movem.w d0/,(a0)", "movem.w d0-/d1,(a0)", "movem.w d0-d8,(a0)", "movep.b d0,0(a0)", "movep.w d0,(a0)", "asl.w d0", "lsr.w (4,pc)", "rol.b (a0)", "roxr.l (a0)", "roxl.w #0,d0", "lsr.w #9,d0", "asr.w a0,d0", "ror.w #1,(a0)", "btst.w d0,d1", "bset.l d0,(a0)", "bclr #1,(2,pc)", "btst #1,#2", "bchg #256,d0", "btst #-1,d0", "sne.w d0", "seq a0", "dbra a0,loop\nloop: nop", "dbne.b d0,loop\nloop: nop", "bra.l loop\nloop: nop", "move ccr,d0", "move.b d0,sr", "move.l d0,ccr", "move d0,usp", "andi #256,ccr", "ori #-129,ccr", "eori.l #1,sr", "andi #1,usp", "add d0,sr", "move sr,sr"]
+	{
+		reject(t, src)
+	}
+}
+
+fn testNumericBoundaries(t:test.Tester)
+{
+	check(t, "move.b #-128,d7", "1e3c0080")
+	check(t, "move.b #255,d7", "1e3c00ff")
+	check(t, "move.w #-32768,d7", "3e3c8000")
+	check(t, "move.w #65535,d7", "3e3cffff")
+	check(t, "move.l #-2147483648,d7", "2e3c80000000")
+	check(t, "move.l #4294967295,d7", "2e3cffffffff")
+	check(t, "addi.b #-1,d7", "060700ff")
+	check(t, "subi.l #-1,4(a0)", "04a8ffffffff0004")
+	check(t, "cmpi.l #1,4(a0)", "0ca8000000010004")
+	check(t, "andi.l #1,4(a0)", "02a8000000010004")
+	check(t, "ori.l #1,d0", "008000000001")
+	check(t, "eori.b #-1,d0", "0a0000ff")
+	check(t, "moveq #-128,d7", "7e80")
+	check(t, "moveq #127,d0", "707f")
+	check(t, "btst #255,d0", "080000ff")
+	check(t, "btst d0,#$12", "013c0012")
+	check(t, "btst d7,#$80", "0f3c0080")
+	check(t, "link a7,#$ffff", "4e57ffff")
+	check(t, "stop #65535", "4e72ffff")
+	check(t, "andi #-128,ccr", "023c0080")
+	for src = ["move.b #-129,d0", "move.b #256,d0", "move.w #-32769,d0", "move.w #65536,d0", "move.l #-2147483649,d0", "move.l #4294967296,d0", "andi.b #256,d0", "cmpi.w #65536,d0", "move.w 32768(a0),d0", "move.w -32769(a0),d0", "move.w 128(a0,d0.w),d0", "move.w -129(a0,d0.w),d0", "move.w 1(a0,d8.w),d0", "move.w 1(pc,a8.l),d0", "move.w (32768,pc),d0", "move.w (-32769,pc),d0", "move.w ($10000).w,d0", "move.w ($100000000).l,d0"]
+	{
+		reject(t, src)
+	}
+}
+
+fn testParserAndSizingRegressions(t:test.Tester)
+{
+	check(t, "dc.b 'a;b:c,d',0 ; comment", "613b623a632c6400")
+	check(t, "dc.b \";:*\",0", "3b3a2a00")
+	check(t, "move.b #';',d0 ; comment", "103c003b")
+	check(t, "* unmatched comment ' (\nMoVe.W #$AbCd,D7", "3e3cabcd")
+	check(t, "one equ two\ntwo equ $1234\nmove.w #one,d0", "303c1234")
+	check(t, "move.w #value,d0\nvalue equ $1234", "303c1234")
+	check(t, "dc.l target\nmove.w #target,d0\ntarget: nop", "00000008303c00084e71")
+	check(t, "jsr target\ndbra d0,target\ntarget: nop", "4eb90000000a51c800024e71")
+	check(t, "movem.w target(pc),d0\ntarget: nop", "4cba000100024e71")
+	check(t, "btst #0,target(pc)\ntarget: nop", "083a000000024e71")
+	check(t, "move.l #1,sp\nmove.w sp,d7", "2e7c000000013e0f")
+	check(t, "movem.l d0/sp,-(sp)", "48e78001")
+	check(t, "addi.w #1,d0\nadda.w #1,a0\nsubi.l #1,d0\nsuba.l #1,a0", "06400001d0fc000104800000000191fc00000001")
+	check(t, "org $1001\neven\nlabel: nop\nbra.s label", "004e7160fc")
+	code, err = assembler.Assemble("start: move.w finish(pc),d0\nfinish: nop\nbra.s start", 0x1000)
+	if err != nil { t.fail(format("non-zero base: {}", err)); ret }
+	t.equalStr(hexString(code), "303a00024e7160f8", "non-zero base and forward/backward labels")
+}
+
+fn testBranchBoundaries(t:test.Tester)
+{
+	check(t, "bra.s target\norg 129\ntarget:", "607f")
+	check(t, "target: nop\norg 126\nbra.s target", "4e716080")
+	check(t, "bra.w target\norg 32769\ntarget:", "60007fff")
+	check(t, "target: nop\norg 32766\nbra.w target", "4e7160008000")
+	check(t, "dbra d7,target\norg 32769\ntarget:", "51cf7fff")
+	check(t, "target: nop\norg 32766\ndbra d0,target", "4e7151c88000")
+	for src = ["bra.s target\norg 130\ntarget:", "org 1\ntarget:\norg 128\nbra.s target", "bra.w target\norg 32770\ntarget:", "org 1\ntarget:\norg 32768\nbra.w target", "dbra d0,target\norg 32770\ntarget:", "org 1\ntarget:\norg 32768\ndbra d0,target"]
+	{
+		reject(t, src)
+	}
 }

@@ -309,7 +309,7 @@ fn normalizeMovepForAssembly(s:string) string
 	ret out
 }
 
-fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32]int64) string
+fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32]int64, limit:int64, collect:bool) string
 {
 	out = ""
 	i = 0
@@ -338,14 +338,19 @@ fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32
 				{
 					num = -num
 				}
-				target = uint32(instrAddr + 2 + num)
-				lt, ok = labels[target]
-				if !ok
+				targetAddress = instrAddr + 2 + num
+				if targetAddress < 0 or targetAddress > limit or targetAddress % 2 != 0
 				{
-					labels[target] = int64(LabelType.JumpTarget)
+					out += operands[i:k + 4]
+					i = k + 4
+					continue
 				}
+				target = uint32(targetAddress)
+				if collect { labels[target] = int64(LabelType.JumpTarget) }
 				resolvedType, present = labels[target]
-				out += labelName(int64(target), resolvedType)
+				if present { out += labelName(int64(target), resolvedType) }
+				else { out += operands[i:k + 4] }
+
 				i = k + 4
 				continue
 			}
@@ -354,4 +359,11 @@ fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32
 		i += 1
 	}
 	ret out
+}
+
+fn relativeInstructionBase(inst:Instruction) int64
+{
+	addr = int64(inst.address)
+	if strings.HasPrefix(inst.mnemonic, "movem") or (inst.op & HighByteMask) == BitManipulationStatic { addr += 2 }
+	ret addr
 }

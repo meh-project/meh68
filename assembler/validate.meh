@@ -168,7 +168,7 @@ extend class Assembler
 			case "btst", "bchg", "bclr", "bset":
 			{
 				valid = (a.mode == ModeData or operandIsImmediate(a)) and dataAlterable(b)
-				if v == "btst" { valid = (a.mode == ModeData or operandIsImmediate(a)) and dataAddress(b) and !operandIsImmediate(b) }
+				if v == "btst" { valid = (a.mode == ModeData or operandIsImmediate(a)) and dataAddress(b) and (!operandIsImmediate(b) or a.mode == ModeData) }
 				if mn.size != Size.Invalid and ((b.mode == ModeData and mn.size != Size.Long) or (b.mode != ModeData and mn.size != Size.Byte)) { valid = false }
 			}
 			case "asl", "asr", "lsl", "lsr", "rol", "ror", "roxl", "roxr":
