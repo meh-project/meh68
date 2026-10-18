@@ -20,7 +20,7 @@ fn clean(text:string) string
 			continue
 		}
 		i = 0
-		for i < len(line) and (line[i] == byte(' ') or line[i] == byte('\t'))
+		for i < len(line) and (line[i] == byte(32) or line[i] == byte(9))
 		{
 			i += 1
 		}

@@ -6,7 +6,7 @@
 
 fn pcLabelFromRaw(raw:string) string
 {
-	oi = strings.IndexByte(raw, byte('('))
+	oi = strings.IndexByte(raw, byte(40))
 	if oi <= 0
 	{
 		ret ""
@@ -27,19 +27,9 @@ extend class Assembler
 {
 	fn canBeMoveq(mn:Mnemonic, src:Operand, dst:Operand) bool
 	{
-		match strings.ToLower(mn.value)
+		if mn.value != "moveq" and (mn.value != "move" or (mn.size != Size.Long and mn.size != Size.Invalid))
 		{
-			case "moveq":
-				break
-			case "move":
-			{
-				if mn.size != Size.Long and mn.size != Size.Invalid
-				{
-					ret false
-				}
-			}
-			default:
-				ret false
+			ret false
 		}
 
 		if dst.mode == ModeData and operandIsImmediate(src)

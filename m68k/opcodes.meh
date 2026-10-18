@@ -102,7 +102,7 @@ const OPJSR:uint16 = 0x4E80
 fn IsBranchMnemonic(name:string) bool
 {
 	base = name
-	idx = strings.IndexByte(name, byte('.'))
+	idx = strings.IndexByte(name, byte(46))
 	if idx != -1
 	{
 		base = name[:idx]

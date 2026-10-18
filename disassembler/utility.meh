@@ -264,10 +264,10 @@ fn DecodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 	ret decodeEA(ea, pc, code, size)
 }
 
-fn labelName(addr:int64, labelType:LabelType) string
+fn labelName(addr:int64, labelType:int64) string
 {
 	prefix = "loc_"
-	if labelType == LabelType.SubroutineEntry
+	if labelType == int64(LabelType.SubroutineEntry)
 	{
 		prefix = "sub_"
 	}
@@ -284,14 +284,14 @@ fn normalizeMovepForAssembly(s:string) string
 	i = 0
 	for i < len(out)
 	{
-		if out[i] == byte('(')
+		if out[i] == byte(40)
 		{
 			j = i + 1
-			for j < len(out) and out[j] != byte(')')
+			for j < len(out) and out[j] != byte(41)
 			{
 				j += 1
 			}
-			if j < len(out) and out[j] == byte(')')
+			if j < len(out) and out[j] == byte(41)
 			{
 				token = out[i + 1:j]
 				parts = strings.Split(token, ",")
@@ -309,17 +309,17 @@ fn normalizeMovepForAssembly(s:string) string
 	ret out
 }
 
-fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32]LabelType) string
+fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32]int64) string
 {
 	out = ""
 	i = 0
 	for i < len(operands)
 	{
-		if operands[i] == byte('(')
+		if operands[i] == byte(40)
 		{
 			j = i + 1
 			neg = false
-			if j < len(operands) and operands[j] == byte('-')
+			if j < len(operands) and operands[j] == byte(45)
 			{
 				neg = true
 				j += 1
@@ -330,8 +330,8 @@ fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32
 				k += 1
 			}
 			if k > j and k + 3 < len(operands) and
-				operands[k] == byte(',') and operands[k + 1] == byte('p') and
-				operands[k + 2] == byte('c') and operands[k + 3] == byte(')')
+				operands[k] == byte(44) and operands[k + 1] == byte(112) and
+				operands[k + 2] == byte(99) and operands[k + 3] == byte(41)
 			{
 				num, pok = parseInt(operands[j:k])
 				if neg
@@ -342,10 +342,10 @@ fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32
 				lt, ok = labels[target]
 				if !ok
 				{
-					lt = LabelType.JumpTarget
-					labels[target] = lt
+					labels[target] = int64(LabelType.JumpTarget)
 				}
-				out += labelName(int64(target), lt)
+				resolvedType, present = labels[target]
+				out += labelName(int64(target), resolvedType)
 				i = k + 4
 				continue
 			}

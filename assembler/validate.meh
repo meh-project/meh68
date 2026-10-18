@@ -1,0 +1,249 @@
+@mod assembler
+@inc strings
+@dot strings
+@inc m68k
+@dot m68k
+
+// Address classes from the original MC68000 effective-address tables.
+fn memoryAlterable(op:Operand) bool
+{
+	ret (op.mode >= ModeAddrInd and op.mode <= ModeAddrIndex) or
+		(op.mode == ModeOther and op.reg <= RegAbsLong)
+}
+
+fn dataAlterable(op:Operand) bool
+{
+	ret op.mode == ModeData or memoryAlterable(op)
+}
+
+fn controlAddress(op:Operand) bool
+{
+	ret op.mode == ModeAddrInd or op.mode == ModeAddrDisp or op.mode == ModeAddrIndex or
+		(op.mode == ModeOther and op.reg <= RegPCIndex)
+}
+
+fn dataAddress(op:Operand) bool
+{
+	ret dataAlterable(op) or (op.mode == ModeOther and op.reg <= RegImmediate)
+}
+
+fn anyAddress(op:Operand) bool
+{
+	ret dataAddress(op) or op.mode == ModeAddr
+}
+
+fn fitsValue(val:int64, size:Size) bool
+{
+	match size
+	{
+		case Size.Byte: ret val >= -128 and val <= 255
+		case Size.Long: ret val >= -2147483648 and val <= 4294967295
+		default: ret val >= -32768 and val <= 65535
+	}
+}
+
+extend class Assembler
+{
+	fn validateInstruction(mn:Mnemonic, ops:[]Operand) error
+	{
+		v = mn.value
+		count:int64 = 2
+		allowed = true
+		match v
+		{
+			case "reset", "nop", "illegal", "rts", "rtr", "rte", "trapv":
+			{
+				count = 0
+				allowed = mn.size == Size.Invalid
+			}
+			case "stop", "trap", "unlk", "jmp", "jsr", "pea", "nbcd", "clr", "neg", "negx", "not", "tst", "swap", "ext", "tas":
+				count = 1
+			case "asl", "asr", "lsl", "lsr", "rol", "ror", "roxl", "roxr":
+			{
+				count = len(ops)
+				allowed = count == 1 or count == 2
+			}
+			case "move", "movea", "moveq", "movem", "movep", "add", "adda", "addi", "addq", "addx",
+				"sub", "suba", "subi", "subq", "subx", "and", "andi", "or", "ori", "eor", "eori",
+				"cmp", "cmpa", "cmpi", "cmpm", "mulu", "muls", "divu", "divs", "chk", "lea", "link",
+				"exg", "abcd", "sbcd", "btst", "bchg", "bclr", "bset":
+				count = 2
+			default:
+			{
+				cond:uint16 = 0
+				ok = false
+				if strings.HasPrefix(v, "db")
+				{
+					cond, ok = ConditionCode(strings.TrimPrefix(v, "db"))
+					if v == "dbra" { ok = true }
+					allowed = ok and (mn.size == Size.Invalid or mn.size == Size.Word)
+				}
+				else if strings.HasPrefix(v, "s")
+				{
+					cond, ok = ConditionCode(strings.TrimPrefix(v, "s"))
+					count = 1
+					allowed = ok and (mn.size == Size.Invalid or mn.size == Size.Byte)
+				}
+				else
+				{
+					cond, ok = BranchOpcode(v)
+					count = 1
+					allowed = ok and mn.size != Size.Long
+				}
+			}
+		}
+		if len(ops) != count or !allowed
+		{
+			ret error("invalid mnemonic, operand count or size for " + v)
+		}
+		if count == 0 { ret nil }
+
+		// Fixed-size instructions accept their architectural size or no suffix.
+		fixed = Size.Invalid
+		match v
+		{
+			case "abcd", "sbcd", "nbcd", "tas": fixed = Size.Byte
+			case "stop", "link", "chk", "mulu", "muls", "divu", "divs", "swap": fixed = Size.Word
+			case "lea", "pea", "moveq", "exg": fixed = Size.Long
+			case "trap", "unlk", "jmp", "jsr":
+				if mn.size != Size.Invalid { ret error(v + " takes no size suffix") }
+		}
+		if fixed != Size.Invalid and mn.size != Size.Invalid and mn.size != fixed
+		{
+			ret error("invalid size for " + v)
+		}
+		if (v == "movea" or v == "adda" or v == "suba" or v == "cmpa" or v == "movem" or v == "movep" or v == "ext") and mn.size == Size.Byte
+		{
+			ret error(v + " requires word or long size")
+		}
+
+		a = ops[0]
+		b = newOperand("")
+		if count == 2 { b = ops[1] }
+		if a.reg == RegStatus or b.reg == RegStatus
+		{
+			ret self.validateStatus(mn, ops)
+		}
+		valid = true
+		match v
+		{
+			case "move": valid = anyAddress(a) and (dataAlterable(b) or b.mode == ModeAddr) and (mn.size != Size.Byte or (a.mode != ModeAddr and b.mode != ModeAddr))
+			case "movea": valid = anyAddress(a) and b.mode == ModeAddr
+			case "moveq":
+			{
+				valid = operandIsImmediate(a) and b.mode == ModeData
+				if valid
+				{
+					val, err = self.parseConstant(a.raw)
+					valid = err == nil and val >= -128 and val <= 127
+				}
+			}
+			case "lea": valid = controlAddress(a) and b.mode == ModeAddr
+			case "pea", "jmp", "jsr": valid = controlAddress(a)
+			case "clr", "neg", "negx", "not", "tst", "tas", "nbcd": valid = dataAlterable(a)
+			case "swap", "ext": valid = a.mode == ModeData
+			case "exg": valid = (a.mode == ModeData or a.mode == ModeAddr) and (b.mode == ModeData or b.mode == ModeAddr)
+			case "adda", "suba", "cmpa": valid = anyAddress(a) and b.mode == ModeAddr
+			case "addi", "subi", "andi", "ori", "eori", "cmpi": valid = operandIsImmediate(a) and dataAlterable(b)
+			case "addq", "subq":
+			{
+				valid = operandIsImmediate(a) and (dataAlterable(b) or b.mode == ModeAddr) and (mn.size != Size.Byte or b.mode != ModeAddr)
+				if valid
+				{
+					val, err = self.parseConstant(a.raw)
+					valid = err == nil and val >= 1 and val <= 8
+				}
+			}
+			case "add", "sub":
+			{
+				valid = (anyAddress(a) and (b.mode == ModeData or b.mode == ModeAddr)) or (a.mode == ModeData and memoryAlterable(b)) or (operandIsImmediate(a) and dataAlterable(b))
+				if mn.size == Size.Byte and (a.mode == ModeAddr or b.mode == ModeAddr) { valid = false }
+			}
+			case "and", "or": valid = (dataAddress(a) and b.mode == ModeData) or (a.mode == ModeData and memoryAlterable(b)) or (operandIsImmediate(a) and dataAlterable(b))
+			case "eor": valid = (a.mode == ModeData or operandIsImmediate(a)) and dataAlterable(b)
+			case "cmp": valid = anyAddress(a) and (b.mode == ModeData or b.mode == ModeAddr) and (mn.size != Size.Byte or (a.mode != ModeAddr and b.mode != ModeAddr))
+			case "cmpm": valid = a.mode == ModeAddrPostInc and b.mode == ModeAddrPostInc
+			case "addx", "subx", "abcd", "sbcd": valid = (a.mode == ModeData and b.mode == ModeData) or (a.mode == ModeAddrPreDec and b.mode == ModeAddrPreDec)
+			case "mulu", "muls", "divu", "divs", "chk": valid = dataAddress(a) and b.mode == ModeData
+			case "btst", "bchg", "bclr", "bset":
+			{
+				valid = (a.mode == ModeData or operandIsImmediate(a)) and dataAlterable(b)
+				if v == "btst" { valid = (a.mode == ModeData or operandIsImmediate(a)) and dataAddress(b) and !operandIsImmediate(b) }
+				if mn.size != Size.Invalid and ((b.mode == ModeData and mn.size != Size.Long) or (b.mode != ModeData and mn.size != Size.Byte)) { valid = false }
+			}
+			case "asl", "asr", "lsl", "lsr", "rol", "ror", "roxl", "roxr":
+			{
+				if count == 1 { valid = memoryAlterable(a) and (mn.size == Size.Invalid or mn.size == Size.Word) }
+				else { valid = (operandIsImmediate(a) or a.mode == ModeData) and b.mode == ModeData }
+			}
+			case "link": valid = a.mode == ModeAddr and operandIsImmediate(b)
+			case "unlk": valid = a.mode == ModeAddr
+			case "trap", "stop": valid = operandIsImmediate(a)
+			case "movep": valid = (a.mode == ModeData and b.mode == ModeAddrDisp) or (a.mode == ModeAddrDisp and b.mode == ModeData)
+			case "movem":
+			{
+				store = a.mode == ModeData or a.mode == ModeAddr or a.reg == RegList
+				if store { valid = memoryAlterable(b) and b.mode != ModeAddrPostInc }
+				else { valid = (controlAddress(a) or a.mode == ModeAddrPostInc) and (b.mode == ModeData or b.mode == ModeAddr or b.reg == RegList) }
+			}
+			default:
+			{
+				if strings.HasPrefix(v, "db") { valid = a.mode == ModeData and b.label != "" }
+				else if strings.HasPrefix(v, "s") { valid = dataAlterable(a) }
+				else { valid = a.label != "" }
+			}
+		}
+		if !valid { ret error("invalid operands or size for " + v) }
+		ret nil
+	}
+
+	fn validateStatus(mn:Mnemonic, ops:[]Operand) error
+	{
+		if len(ops) != 2 { ret error("status instruction requires two operands") }
+		a = ops[0]
+		b = ops[1]
+		x = strings.ToLower(a.raw)
+		y = strings.ToLower(b.raw)
+		valid = false
+		size = Size.Word
+		if mn.value == "move"
+		{
+			valid = ((y == "sr" or y == "ccr") and dataAddress(a)) or (x == "sr" and dataAlterable(b))
+			if y == "usp" or x == "usp"
+			{
+				size = Size.Long
+				valid = (y == "usp" and a.mode == ModeAddr) or (x == "usp" and b.mode == ModeAddr)
+			}
+		}
+		else if mn.value == "andi" or mn.value == "ori" or mn.value == "eori"
+		{
+			valid = operandIsImmediate(a) and (y == "sr" or y == "ccr")
+			if y == "ccr" { size = Size.Byte }
+		}
+		if !valid or (mn.size != Size.Invalid and mn.size != size)
+		{
+			ret error("invalid MC68000 status register instruction")
+		}
+		if operandIsImmediate(a)
+		{
+			val, err = self.parseConstant(a.raw)
+			if err != nil { ret err }
+			if !fitsValue(val, size) { ret error("status immediate out of range") }
+		}
+		ret nil
+	}
+
+	fn immediateSize(mn:Mnemonic, ops:[]Operand) Size
+	{
+		v = mn.value
+		if v == "btst" or v == "bchg" or v == "bclr" or v == "bset" { ret Size.Byte }
+		if v == "lea" or v == "pea" or v == "moveq" { ret Size.Long }
+		if len(ops) == 2 and ops[1].reg == RegStatus
+		{
+			if strings.EqualFold(ops[1].raw, "ccr") and v != "move" { ret Size.Byte }
+			ret Size.Word
+		}
+		if mn.size == Size.Invalid { ret Size.Word }
+		ret mn.size
+	}
+}

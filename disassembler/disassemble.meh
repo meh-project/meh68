@@ -87,7 +87,7 @@ fn Disassemble(code:[]byte) string, error
 		pc += 2
 	}
 
-	labelTargets = new(map[uint32]LabelType)
+	labelTargets = new(map[uint32]int64)
 	q = new AddrQueue
 	q.push(0)
 
@@ -169,14 +169,14 @@ fn Disassemble(code:[]byte) string, error
 				q.push(targetAddr)
 				if isSubroutineCall
 				{
-					labelTargets[targetAddr] = LabelType.SubroutineEntry
+					labelTargets[targetAddr] = int64(LabelType.SubroutineEntry)
 				}
 				else
 				{
 					_, lexists = labelTargets[targetAddr]
 					if !lexists
 					{
-						labelTargets[targetAddr] = LabelType.JumpTarget
+						labelTargets[targetAddr] = int64(LabelType.JumpTarget)
 					}
 				}
 			}
@@ -299,7 +299,7 @@ fn Disassemble(code:[]byte) string, error
 			}
 			if target >= 0
 			{
-				labelType = LabelType.JumpTarget
+				labelType = int64(LabelType.JumpTarget)
 				targetAddr = uint32(target)
 				lt4, has4 = labelTargets[targetAddr]
 				if has4
@@ -313,7 +313,7 @@ fn Disassemble(code:[]byte) string, error
 				lbl = labelName(int64(targetAddr), labelType)
 				if isDbcc
 				{
-					ci = strings.IndexByte(inst.operands, byte(','))
+					ci = strings.IndexByte(inst.operands, byte(44))
 					if ci >= 0
 					{
 						finalOperands = inst.operands[:ci + 1] + lbl
@@ -502,6 +502,9 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		ret rw, r2, r3
 	}
 
+	if (op & 0xF1F0) == 0xC100 or (op & 0xF1F0) == 0x8100 { ret decodeBcd(op) }
+	if ((op & 0xF130) == 0xD100 or (op & 0xF130) == 0x9100) and (op & 0x00C0) != 0x00C0 { ret decodeAddxSubx(op, pc, code) }
+	if (op & 0xF1C0) == OPCHK { ret decodeChk(op, pc, code) }
 	hi = op & HighNibbleMask
 	if (op & 0xF0C8) == OPDBcc
 	{
@@ -548,25 +551,11 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 	}
 	if (op & HighNibbleMask) == OPAND
 	{
-		if (op & 0xF100) == 0xC100
+		if (op & 0xF1F8) == 0xC140 or (op & 0xF1F8) == 0xC148 or (op & 0xF1F8) == 0xC188
 		{
-			opmode = int64((op >> 3) & FiveBitMask)
-			if opmode == 9 or opmode == 17
-			{
-				rw, r2, r3 = decodeExg(op)
-				ret rw, r2, r3
-			}
-			if opmode == 8
-			{
-				regX = int64((op >> 9) & 7)
-				regY = int64(op & 7)
-				if regX == regY
-				{
-					rw, r2, r3 = decodeExg(op)
-					ret rw, r2, r3
-				}
-			}
+			ret decodeExg(op)
 		}
+
 		if (op & 0xF0C0) == OPMULU or (op & 0xF0C0) == OPMULS
 		{
 			rw, r2, r3 = decodeMulDiv(op, pc, code)
@@ -661,6 +650,7 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 	}
 	if hi == OPShiftRotateBase
 	{
+		if (op & 0x00C0) == 0x00C0 { ret decodeMemoryShiftRotate(op, pc, code) }
 		rw, r2, r3 = decodeShiftRotateGeneric(op)
 		ret rw, r2, r3
 	}

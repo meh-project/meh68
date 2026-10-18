@@ -10,7 +10,7 @@ fn parseAbsoluteAddress(op:string) int64
 	{
 		ret -1
 	}
-	i = strings.IndexByte(op, byte('$'))
+	i = strings.IndexByte(op, byte(36))
 	if i >= 0
 	{
 		j = i + 1

@@ -22,65 +22,12 @@ fn getElementSize(directive:string) int64
 fn splitDcValues(s:string) []DcToken
 {
 	tokens = new([]DcToken)
-	inQuote = false
-	quoteChar:byte = 0
-	cur = new([]byte)
-
-	for i = 0; i < len(s); i += 1
-	{
-		c = s[i]
-		if c == byte(39) or c == byte(34)
-		{
-			if inQuote and c == quoteChar
-			{
-				t = new DcToken
-				t.value = str(cur)
-				t.quoted = true
-				tokens.append(t)
-				cur = new([]byte)
-				inQuote = false
-			}
-			else if !inQuote
-			{
-				inQuote = true
-				quoteChar = c
-			}
-			else
-			{
-				cur.append(c)
-			}
-		}
-		else if c == byte(',')
-		{
-			if !inQuote
-			{
-				val = strings.Trim(str(cur))
-				if val != ""
-				{
-					t = new DcToken
-					t.value = val
-					t.quoted = false
-					tokens.append(t)
-				}
-				cur = new([]byte)
-			}
-			else
-			{
-				cur.append(c)
-			}
-		}
-		else
-		{
-			cur.append(c)
-		}
-	}
-
-	val = strings.Trim(str(cur))
-	if val != "" and !inQuote
+	for piece = splitOperands(s)
 	{
 		t = new DcToken
-		t.value = val
-		t.quoted = false
+		t.value = piece
+		t.quoted = len(piece) >= 2 and (piece[0] == 39 or piece[0] == 34)
+		if t.quoted { t.value = piece[1:len(piece) - 1] }
 		tokens.append(t)
 	}
 	ret tokens
@@ -135,6 +82,7 @@ extend class Assembler
 				{
 					ret 0, error("invalid count for " + n.parts[0] + ": " + format("{}", err))
 				}
+				if count < 0 or count > 4294967295 / getElementSize(dir) { ret 0, error("reserve count out of range") }
 				ret count * getElementSize(dir), nil
 			}
 			default:
@@ -171,6 +119,7 @@ extend class Assembler
 				{
 					ret new([]byte), error("invalid count for " + n.parts[0] + ": " + format("{}", err))
 				}
+				if count < 0 or count > 4294967295 / getElementSize(dir) { ret new([]byte), error("reserve count out of range") }
 				ret zeroBytes(count * getElementSize(dir)), nil
 			}
 			default:

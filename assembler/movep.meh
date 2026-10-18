@@ -31,7 +31,7 @@ extend class Assembler
 		}
 		else if src.mode == ModeAddrDisp and dst.mode == ModeData
 		{
-			opword |= int64(DirectionBit)
+			opword |= 0x0100
 			dataReg = int64(dst.reg)
 			addrReg = int64(src.reg)
 			if len(src.extensionWords) == 0
@@ -48,7 +48,7 @@ extend class Assembler
 		match mn.size
 		{
 			case Size.Word:
-				break
+				opword |= 0
 			case Size.Long:
 				opword |= 0x0040
 			default:

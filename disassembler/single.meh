@@ -43,17 +43,7 @@ fn decodeSingleOperand(op:uint16, pc:int64, code:[]byte) string, string, int64
 	sizeStr = sizeSuffix(sizeField)
 	ea = op & EAMask
 
-	if mn == "clr" and ((ea >> 3) & 7) == 2
-	{
-		sizeStr = ".b"
-	}
-
 	eaText, used = decodeEA(ea, pc, code, sizeField)
-	if mn == "not" and ea == 0x11
-	{
-		eaText = "(a1)+"
-	}
-
 	ret mn + sizeStr, eaText, used
 }
 

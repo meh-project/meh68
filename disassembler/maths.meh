@@ -4,17 +4,19 @@
 
 fn decodeAdd(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
-	size = int64((op >> 6) & 3)
+	opmode = int64((op >> 6) & 7)
+	size = opmode & 3
+	reg = int64((op >> 9) & 7)
+	if size == 3
+	{
+		addrSize:int64 = 1
+		if opmode == 7 { addrSize = 2 }
+		eaText, used = decodeEA(op & EAMask, pc, code, addrSize)
+		ret "adda" + sizeSuffix(addrSize), format("{},a{}", eaText, reg), used
+	}
 	sizeStr = sizeSuffix(size)
 	dir = (op & DirectionBit) != 0
-	reg = int64((op >> 9) & 7)
-	ea = op & EAMask
-	eaText, used = decodeEA(ea, pc, code, size)
-
-	if (op & 0x01C0) == 0x01C0
-	{
-		ret "adda" + sizeStr, format("{},a{}", eaText, reg), used
-	}
+	eaText, used = decodeEA(op & EAMask, pc, code, size)
 
 	if dir
 	{
@@ -25,17 +27,19 @@ fn decodeAdd(op:uint16, pc:int64, code:[]byte) string, string, int64
 
 fn decodeSub(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
-	size = int64((op >> 6) & 3)
+	opmode = int64((op >> 6) & 7)
+	size = opmode & 3
+	reg = int64((op >> 9) & 7)
+	if size == 3
+	{
+		addrSize:int64 = 1
+		if opmode == 7 { addrSize = 2 }
+		eaText, used = decodeEA(op & EAMask, pc, code, addrSize)
+		ret "suba" + sizeSuffix(addrSize), format("{},a{}", eaText, reg), used
+	}
 	sizeStr = sizeSuffix(size)
 	dir = (op & DirectionBit) != 0
-	reg = int64((op >> 9) & 7)
-	ea = op & EAMask
-	eaText, used = decodeEA(ea, pc, code, size)
-
-	if (op & 0x01C0) == 0x01C0
-	{
-		ret "suba" + sizeStr, format("{},a{}", eaText, reg), used
-	}
+	eaText, used = decodeEA(op & EAMask, pc, code, size)
 
 	if dir
 	{
@@ -71,7 +75,7 @@ fn decodeAddxSubx(op:uint16, pc:int64, code:[]byte) string, string, int64
 	{
 		ret mn, format("d{},d{}", src, dst), 0
 	}
-	if mode == 4
+	if mode == 1
 	{
 		ret mn, format("-(a{}),-(a{})", src, dst), 0
 	}
@@ -84,19 +88,22 @@ fn decodeAddxSubx(op:uint16, pc:int64, code:[]byte) string, string, int64
 fn decodeMulDiv(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
 	mn = ""
-	opType = int64((op >> 11) & FiveBitMask)
-	match opType
-	{
-		case 0x18: mn = "mulu.w"
-		case 0x19: mn = "muls.w"
-		case 0x10: mn = "divu.w"
-		case 0x11: mn = "divs.w"
-		default: ret "dc.w", format("0x{:04x}", op), 0
-	}
+	if (op & HighNibbleMask) == OPAND { mn = "mulu.w"; if (op & DirectionBit) != 0 { mn = "muls.w" } }
+	else { mn = "divu.w"; if (op & DirectionBit) != 0 { mn = "divs.w" } }
 
 	reg = int64((op >> 9) & 7)
 	ea = op & EAMask
 	eaText, used = decodeEA(ea, pc, code, 1)
 
 	ret mn, format("{},d{}", eaText, reg), used
+}
+
+fn decodeBcd(op:uint16) string, string, int64
+{
+	mn = "sbcd"
+	if (op & HighNibbleMask) == OPAND { mn = "abcd" }
+	src = int64(op & 7)
+	dst = int64((op >> 9) & 7)
+	if (op & 8) != 0 { ret mn, format("-(a{}),-(a{})", src, dst), 0 }
+	ret mn, format("d{},d{}", src, dst), 0
 }

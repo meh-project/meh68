@@ -10,7 +10,7 @@ fn decodeCmp(op:uint16, pc:int64, code:[]byte) string, string, int64
 	sizeStr = ""
 	mn = ""
 
-	if (op & DirectionBit) != 0
+	if (op & DirectionBit) != 0 and opmode != 7
 	{
 		mn = "eor"
 		if opmode == 4

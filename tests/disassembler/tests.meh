@@ -57,7 +57,7 @@ fn testAddqSubq(t:test.Tester)
 
 fn testMovem(t:test.Tester)
 {
-	code:[]byte = [0x00, 0x3F]
+	code:[]byte = [0xFC, 0x00]
 	mn, ops, used = disassembler.Decode(0x48E7, 0, code)
 	t.equalStr(mn, "movem.l", "movem mnemonic")
 	t.equalStr(ops, "d0-d5,-(a7)", "movem operands")
@@ -85,7 +85,7 @@ fn testImmediateLogicals(t:test.Tester)
 
 fn testLogicalRegister(t:test.Tester)
 {
-	checkDecode(t, "and d0,d1", 0xC141, new([]byte), "and.w", "d0,d1")
+	checkDecode(t, "and d0,d1", 0xC240, new([]byte), "and.w", "d0,d1")
 	checkDecode(t, "and d1,d0", 0xC041, new([]byte), "and.w", "d1,d0")
 	checkDecode(t, "and d0,(a0)", 0xC150, new([]byte), "and.w", "d0,(a0)")
 	checkDecode(t, "and (a0),d0", 0xC050, new([]byte), "and.w", "(a0),d0")
@@ -100,13 +100,13 @@ fn testSingleOperand(t:test.Tester)
 	checkDecode(t, "clr.b d0", 0x4200, new([]byte), "clr.b", "d0")
 	checkDecode(t, "clr.w d1", 0x4241, new([]byte), "clr.w", "d1")
 	checkDecode(t, "clr.l d2", 0x4282, new([]byte), "clr.l", "d2")
-	checkDecode(t, "clr.b (a0)", 0x4250, new([]byte), "clr.b", "(a0)")
+	checkDecode(t, "clr.w (a0)", 0x4250, new([]byte), "clr.w", "(a0)")
 	checkDecode(t, "neg.b (a0)", 0x4410, new([]byte), "neg.b", "(a0)")
 	checkDecode(t, "neg.w d1", 0x4441, new([]byte), "neg.w", "d1")
 	checkDecode(t, "negx.b (a0)", 0x4010, new([]byte), "negx.b", "(a0)")
 	checkDecode(t, "negx.w d2", 0x4042, new([]byte), "negx.w", "d2")
 	checkDecode(t, "not.b d3", 0x4603, new([]byte), "not.b", "d3")
-	checkDecode(t, "not.w (a1)+", 0x4651, new([]byte), "not.w", "(a1)+")
+	checkDecode(t, "not.w (a1)+", 0x4659, new([]byte), "not.w", "(a1)+")
 	checkDecode(t, "nbcd d4", 0x4804, new([]byte), "nbcd", "d4")
 	checkDecode(t, "tst.b d5", 0x4A05, new([]byte), "tst.b", "d5")
 	checkDecode(t, "tst.w d6", 0x4A46, new([]byte), "tst.w", "d6")

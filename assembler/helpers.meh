@@ -55,7 +55,7 @@ fn reverseMovemMask(mask:uint16) uint16
 	m = int64(mask)
 	d = reverseByte(m & ByteMask)
 	a = reverseByte((m >> 8) & ByteMask)
-	ret uint16((a << 8) | d)
+	ret uint16((d << 8) | a)
 }
 
 extend class Assembler

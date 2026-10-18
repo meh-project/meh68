@@ -3,43 +3,21 @@
 fn decodeShiftRotateGeneric(op:uint16) string, string, int64
 {
 	isLeft = (op & DirectionBit) != 0
-
 	opType = int64((op >> 3) & 3)
-	if isLeft
-	{
-		opType += 4
-	}
-
+	if isLeft { opType += 4 }
 	mnBases = ["asr", "lsr", "roxr", "ror", "asl", "lsl", "roxl", "rol"]
-	mn = mnBases[opType]
-
-	sb = (op >> 6) & 3
-	if sb == 0
-	{
-		mn += ".b"
-	}
-	else if sb == 1
-	{
-		mn += ".w"
-	}
-	else if sb == 2
-	{
-		mn += ".l"
-	}
-
-	isRegForm = (op & 0x0020) == 0
-	if isRegForm
-	{
-		cntReg = int64((op >> 9) & 7)
-		dstReg = int64(op & 7)
-		ret mn, format("d{},d{}", cntReg, dstReg), 0
-	}
-
+	mn = mnBases[opType] + sizeSuffix(int64((op >> 6) & 3))
 	cnt = int64((op >> 9) & 7)
-	if cnt == 0
-	{
-		cnt = 8
-	}
-	dstReg = int64(op & 7)
-	ret mn, format("#{},d{}", cnt, dstReg), 0
+	dst = int64(op & 7)
+	if (op & 0x0020) != 0 { ret mn, format("d{},d{}", cnt, dst), 0 }
+	if cnt == 0 { cnt = 8 }
+	ret mn, format("#{},d{}", cnt, dst), 0
+}
+
+fn decodeMemoryShiftRotate(op:uint16, pc:int64, code:[]byte) string, string, int64
+{
+	names = ["asr.w", "asl.w", "lsr.w", "lsl.w", "roxr.w", "roxl.w", "ror.w", "rol.w"]
+	mn = names[int64((op >> 8) & 7)]
+	ops, used = decodeEA(op & EAMask, pc, code, 1)
+	ret mn, ops, used
 }

@@ -26,7 +26,7 @@ extend class Assembler
 	{
 		match strings.ToLower(mn.value)
 		{
-			case "asl", "asr", "lsl", "lsr", "rol", "ror":
+			case "asl", "asr", "lsl", "lsr", "rol", "ror", "roxl", "roxr":
 				ret self.assembleShiftRotate(mn, operands)
 			case "btst", "bset", "bclr", "bchg":
 				ret self.assembleBitManipulation(mn, operands)
@@ -47,7 +47,8 @@ extend class Assembler
 			{
 				ret new([]uint16), error(mn.value + " on memory must be word-sized")
 			}
-			opword |= 0x00C0
+			// Memory forms put the operation in bits 10..9, rather than 4..3.
+			opword = int64(OPShiftRotateBase) | (shiftRotateType(mnLower) & 0x0100) | ((shiftRotateType(mnLower) & 0x0018) << 6) | 0x00C0
 			dst = operands[0]
 
 			eaBits, ext, err = self.encodeEA(dst, Size.Word)
@@ -116,11 +117,9 @@ extend class Assembler
 		mnLower = strings.ToLower(mn.value)
 
 		eaSize = Size.Byte
-		bitModulo:int64 = 8
 		if dst.mode == ModeData
 		{
 			eaSize = Size.Long
-			bitModulo = 32
 		}
 
 		if operandIsImmediate(src)
@@ -146,7 +145,7 @@ extend class Assembler
 			}
 			opword |= int64(eaBits)
 
-			bitNum = val & (bitModulo - 1)
+			bitNum = val
 			ext = [uint16(bitNum & ByteMask)]
 
 			ret encodeWords(opword, ext, eaExt), nil

@@ -3,11 +3,11 @@
 // IsDigit reports whether c is an ASCII decimal digit.
 fn IsDigit(c:byte) bool
 {
-	ret c >= byte('0') and c <= byte('9')
+	ret c >= byte(48) and c <= byte(57)
 }
 
 // IsHexDigit reports whether c is an ASCII hexadecimal digit.
 fn IsHexDigit(c:byte) bool
 {
-	ret IsDigit(c) or (c >= byte('a') and c <= byte('f')) or (c >= byte('A') and c <= byte('F'))
+	ret IsDigit(c) or (c >= byte(97) and c <= byte(102)) or (c >= byte(65) and c <= byte(70))
 }

@@ -75,7 +75,7 @@ extend class Assembler
 			op = int64(OPSUB)
 		}
 
-		if self.isQuickImmediate(src)
+		if self.isQuickImmediate(src) and (mn.value == "add" or mn.value == "sub" or mn.value == "addq" or mn.value == "subq")
 		{
 			opword = opq
 			val, verr = self.parseConstant(src.raw)
@@ -97,6 +97,25 @@ extend class Assembler
 			}
 
 			eaBits, ext, err2 = self.encodeEA(dst, mn.size)
+			if err2 != nil
+			{
+				ret new([]uint16), err2
+			}
+			opword |= int64(eaBits)
+			ret encodeWords(opword, ext), nil
+		}
+
+		if dst.mode == ModeAddr
+		{
+			opword = opa
+			opword, err = applyAddrSize(opword, mn.size)
+			if err != nil
+			{
+				ret new([]uint16), err
+			}
+			opword |= int64(dst.reg) << 9
+
+			eaBits, ext, err2 = self.encodeEA(src, mn.size)
 			if err2 != nil
 			{
 				ret new([]uint16), err2
@@ -140,24 +159,6 @@ extend class Assembler
 			ret encodeWords(opword, immExt, ext), nil
 		}
 
-		if dst.mode == ModeAddr
-		{
-			opword = opa
-			opword, err = applyAddrSize(opword, mn.size)
-			if err != nil
-			{
-				ret new([]uint16), err
-			}
-			opword |= int64(dst.reg) << 9
-
-			eaBits, ext, err2 = self.encodeEA(src, mn.size)
-			if err2 != nil
-			{
-				ret new([]uint16), err2
-			}
-			opword |= int64(eaBits)
-			ret encodeWords(opword, ext), nil
-		}
 
 		opword = op
 		opword, err = applyCommonSize(opword, mn.size)

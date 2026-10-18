@@ -38,6 +38,11 @@ fn parseMnemonic(s:string) Mnemonic, error
 	mn:Mnemonic = new Mnemonic
 	mn.value = parts[0]
 	mn.size = Size.Invalid
+	if len(parts) > 2 { ret mn, error("too many size suffixes") }
+	if len(parts) > 1 and parts[1] == "s" and !IsBranchMnemonic(mn.value)
+	{
+		ret mn, error(".s is only valid for branches")
+	}
 	if len(parts) > 1
 	{
 		match parts[1]
@@ -57,19 +62,19 @@ fn parseMnemonic(s:string) Mnemonic, error
 
 fn isIdentChar(c:byte) bool
 {
-	ret IsDigit(c) or (c >= byte('a') and c <= byte('z')) or
-		(c >= byte('A') and c <= byte('Z')) or c == byte('_')
+	ret IsDigit(c) or (c >= byte(97) and c <= byte(122)) or
+		(c >= byte(65) and c <= byte(90)) or c == byte(95)
 }
 
 fn isExprChar(c:byte) bool
 {
-	ret IsHexDigit(c) or c == byte('$') or c == byte('%') or
-		c == byte('-') or c == byte('\\')
+	ret IsHexDigit(c) or c == byte(36) or c == byte(37) or
+		c == byte(45) or c == byte(92)
 }
 
 fn isLabelChar(c:byte) bool
 {
-	ret isIdentChar(c) or c == byte('$') or c == byte('%') or c == byte('-')
+	ret isIdentChar(c) or c == byte(36) or c == byte(37) or c == byte(45)
 }
 
 fn allExprChars(s:string) bool
@@ -106,17 +111,17 @@ fn allLabelChars(s:string) bool
 
 fn isDataReg(low:string) bool
 {
-	ret len(low) == 2 and low[0] == byte('d') and low[1] >= byte('0') and low[1] <= byte('7')
+	ret len(low) == 2 and low[0] == byte(100) and low[1] >= byte(48) and low[1] <= byte(55)
 }
 
 fn isAddrReg(low:string) bool
 {
-	ret len(low) == 2 and low[0] == byte('a') and low[1] >= byte('0') and low[1] <= byte('7')
+	ret len(low) == 2 and low[0] == byte(97) and low[1] >= byte(48) and low[1] <= byte(55)
 }
 
 fn regNum(low:string) int64
 {
-	ret int64(low[1] - byte('0'))
+	ret int64(low[1] - byte(48))
 }
 
 fn isBareLabel(s:string) bool
@@ -126,7 +131,7 @@ fn isBareLabel(s:string) bool
 		ret false
 	}
 	c = s[0]
-	if !((c >= byte('a') and c <= byte('z')) or (c >= byte('A') and c <= byte('Z')) or c == byte('_'))
+	if !((c >= byte(97) and c <= byte(122)) or (c >= byte(65) and c <= byte(90)) or c == byte(95))
 	{
 		ret false
 	}
@@ -147,22 +152,22 @@ fn normaliseSP(s:string) string
 	for i < len(s)
 	{
 		c = s[i]
-		if (c == byte('s') or c == byte('S')) and i + 1 < len(s) and
-			(s[i + 1] == byte('p') or s[i + 1] == byte('P'))
+		if (c == byte(115) or c == byte(83)) and i + 1 < len(s) and
+			(s[i + 1] == byte(112) or s[i + 1] == byte(80))
 		{
 			prevIdent = i > 0 and isIdentChar(s[i - 1])
 			nextIdent = i + 2 < len(s) and isIdentChar(s[i + 2])
 			if !prevIdent and !nextIdent
 			{
-				if c == byte('S')
+				if c == byte(83)
 				{
-					out.append(byte('A'))
+					out.append(byte(65))
 				}
 				else
 				{
-					out.append(byte('a'))
+					out.append(byte(97))
 				}
-				out.append(byte('7'))
+				out.append(byte(55))
 				i += 2
 				continue
 			}
@@ -180,24 +185,24 @@ fn parseIndexPart(s:string) byte, int64, byte, bool
 		ret 0, 0, 0, false
 	}
 	c = s[0] | 0x20
-	if c != byte('d') and c != byte('a')
+	if c != byte(100) and c != byte(97)
 	{
 		ret 0, 0, 0, false
 	}
-	if !IsDigit(s[1])
+	if s[1] < byte(48) or s[1] > byte(55)
 	{
 		ret 0, 0, 0, false
 	}
-	if s[2] != byte('.')
+	if s[2] != byte(46)
 	{
 		ret 0, 0, 0, false
 	}
 	sz = s[3] | 0x20
-	if sz != byte('w') and sz != byte('l')
+	if sz != byte(119) and sz != byte(108)
 	{
 		ret 0, 0, 0, false
 	}
-	ret c, int64(s[1] - byte('0')), sz, true
+	ret c, int64(s[1] - byte(48)), sz, true
 }
 
 fn parseRadix(s:string, base:int64) int64, bool
@@ -213,20 +218,21 @@ fn parseRadix(s:string, base:int64) int64, bool
 		d:int64 = -1
 		if IsDigit(c)
 		{
-			d = int64(c - byte('0'))
+			d = int64(c - byte(48))
 		}
-		else if c >= byte('a') and c <= byte('f')
+		else if c >= byte(97) and c <= byte(102)
 		{
-			d = int64(c - byte('a')) + 10
+			d = int64(c - byte(97)) + 10
 		}
-		else if c >= byte('A') and c <= byte('F')
+		else if c >= byte(65) and c <= byte(70)
 		{
-			d = int64(c - byte('A')) + 10
+			d = int64(c - byte(65)) + 10
 		}
 		if d < 0 or d >= base
 		{
 			ret 0, false
 		}
+		if n > (9223372036854775807 - d) / base { ret 0, false }
 		n = n * base + d
 	}
 	ret n, true
@@ -301,7 +307,9 @@ extend class Assembler
 		{
 			op = newOperand(s)
 			op.mode = ModeOther
-			ret op, nil
+			op.reg = RegList
+			_, listErr = parseMovemList(s)
+			ret op, listErr
 		}
 
 		op, ok, err = tryParseBareLabel(s)
@@ -319,7 +327,7 @@ extend class Assembler
 		{
 			ret newOperand(s), false, nil
 		}
-		oi = strings.IndexByte(s, byte('('))
+		oi = strings.IndexByte(s, byte(40))
 		if oi < 0
 		{
 			ret newOperand(s), false, nil
@@ -374,7 +382,7 @@ extend class Assembler
 			op.reg = uint16(regNum(low))
 			ret op, true, nil
 		}
-		if len(low) >= 3 and low[0] == byte('(') and low[len(low) - 1] == byte(')') and
+		if len(low) >= 3 and low[0] == byte(40) and low[len(low) - 1] == byte(41) and
 			isAddrReg(low[1:len(low) - 1])
 		{
 			op = newOperand(s)
@@ -382,7 +390,7 @@ extend class Assembler
 			op.reg = uint16(regNum(low[1:len(low) - 1]))
 			ret op, true, nil
 		}
-		if len(low) >= 4 and low[0] == byte('(') and strings.HasSuffix(low, ")+") and
+		if len(low) >= 4 and low[0] == byte(40) and strings.HasSuffix(low, ")+") and
 			isAddrReg(low[1:len(low) - 2])
 		{
 			op = newOperand(s)
@@ -390,7 +398,7 @@ extend class Assembler
 			op.reg = uint16(regNum(low[1:len(low) - 2]))
 			ret op, true, nil
 		}
-		if len(low) >= 4 and strings.HasPrefix(low, "-(") and low[len(low) - 1] == byte(')') and
+		if len(low) >= 4 and strings.HasPrefix(low, "-(") and low[len(low) - 1] == byte(41) and
 			isAddrReg(low[2:len(low) - 1])
 		{
 			op = newOperand(s)
@@ -399,7 +407,7 @@ extend class Assembler
 			ret op, true, nil
 		}
 
-		oi = strings.IndexByte(s, byte('('))
+		oi = strings.IndexByte(s, byte(40))
 		if oi > 0 and strings.HasSuffix(s, ")") and isAddrReg(low[oi + 1:len(low) - 1])
 		{
 			dispStr = s[:oi]
@@ -410,6 +418,7 @@ extend class Assembler
 				{
 					ret newOperand(s), false, err
 				}
+				if disp < -32768 or disp > 32767 { ret newOperand(s), false, error("address displacement out of range") }
 				op = newOperand(s)
 				op.mode = ModeAddrDisp
 				op.reg = uint16(regNum(low[oi + 1:len(low) - 1]))
@@ -435,7 +444,7 @@ extend class Assembler
 			}
 		}
 
-		oi = strings.IndexByte(s, byte('('))
+		oi = strings.IndexByte(s, byte(40))
 		if oi > 0 and strings.HasSuffix(s, ")") and low[oi + 1:len(low) - 1] == "pc"
 		{
 			x = s[:oi]
@@ -457,10 +466,12 @@ extend class Assembler
 		val, err = self.parseConstant(inner)
 		if err == nil
 		{
+			if val < -32768 or val > 32767 { ret op, error("PC displacement out of range") }
 			op.extensionWords = [uint16(val)]
 		}
 		else
 		{
+			if !isBareLabel(inner) { ret op, err }
 			op.label = strings.ToLower(inner)
 		}
 		ret op, nil
@@ -479,9 +490,10 @@ extend class Assembler
 			{
 				ret newOperand(s), false, err
 			}
+			if !fitsValue(val, Size.Long) or (sz == byte(119) and !fitsValue(val, Size.Word)) { ret newOperand(s), false, error("absolute address out of range") }
 			op = newOperand(s)
 			op.mode = ModeOther
-			if sz == byte('w')
+			if sz == byte(119)
 			{
 				op.reg = RegAbsShort
 				op.extensionWords = [uint16(val)]
@@ -504,9 +516,10 @@ extend class Assembler
 			{
 				ret newOperand(s), false, error("invalid hex constant: " + hex)
 			}
+			if !fitsValue(val, Size.Long) or (sz == byte(119) and !fitsValue(val, Size.Word)) { ret newOperand(s), false, error("absolute address out of range") }
 			op = newOperand(s)
 			op.mode = ModeOther
-			if sz == byte('w')
+			if sz == byte(119)
 			{
 				op.reg = RegAbsShort
 				op.extensionWords = [uint16(val)]
@@ -528,6 +541,7 @@ extend class Assembler
 			}
 			op = newOperand(s)
 			op.mode = ModeOther
+			if !fitsValue(val, Size.Long) { ret op, false, error("absolute address out of range") }
 			if val <= WordMask
 			{
 				op.reg = RegAbsShort
@@ -556,6 +570,7 @@ extend class Assembler
 		{
 			ret op, false, err
 		}
+		if !fitsValue(val, Size.Long) { ret op, false, error("immediate out of 32-bit range") }
 		op.mode = ModeOther
 		op.reg = RegImmediate
 		if val > WordMask or val < BranchDispMin
@@ -591,11 +606,11 @@ extend class Assembler
 
 		ext = disp & ByteMask
 		ext |= (xn << 12)
-		if kind == byte('a')
+		if kind == byte(97)
 		{
 			ext |= int64(SignBit16)
 		}
-		if szc == byte('l')
+		if szc == byte(108)
 		{
 			ext |= int64(BitManipulationStatic)
 		}
@@ -625,11 +640,11 @@ extend class Assembler
 
 		ext = disp & ByteMask
 		ext |= (xn << 12)
-		if kind == byte('a')
+		if kind == byte(97)
 		{
 			ext |= int64(SignBit16)
 		}
-		if szc == byte('l')
+		if szc == byte(108)
 		{
 			ext |= int64(BitManipulationStatic)
 		}
@@ -648,7 +663,7 @@ extend class Assembler
 			{
 				ret 0, error("empty character literal")
 			}
-			if content[0] == byte('\\')
+			if content[0] == byte(92)
 			{
 				match content
 				{
@@ -659,7 +674,7 @@ extend class Assembler
 					case "\\\"": ret 34, nil
 					case "\\\\": ret 92, nil
 				}
-				if len(content) >= 3 and (content[1] == byte('x') or content[1] == byte('X'))
+				if len(content) >= 3 and (content[1] == byte(120) or content[1] == byte(88))
 				{
 					v, ok = parseRadix(content[2:], 16)
 					if ok
@@ -685,6 +700,7 @@ extend class Assembler
 					ret int64(content[1]), nil
 				}
 			}
+			if len(content) != 1 { ret 0, error("character literal must contain one character") }
 			ret int64(content[0]), nil
 		}
 

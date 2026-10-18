@@ -22,11 +22,11 @@ fn parseRegIndex(reg:string) int64, error
 		ret 0, error("invalid register number: " + reg)
 	}
 
-	if r[0] == byte('d')
+	if r[0] == byte(100)
 	{
 		ret num, nil
 	}
-	if r[0] == byte('a')
+	if r[0] == byte(97)
 	{
 		ret num + 8, nil
 	}
@@ -43,19 +43,19 @@ fn parseMovemList(list:string) uint16, error
 		p = strings.Trim(strings.ToLower(p))
 		if p == ""
 		{
-			continue
+			ret 0, error("empty MOVEM register")
 		}
 
 		if strings.Contains(p, "-")
 		{
 			rng = strings.Split(p, "-")
-			if len(rng) != 2
+			if len(rng) != 2 or strings.Trim(rng[0]) == "" or strings.Trim(rng[1]) == ""
 			{
 				ret 0, error("invalid MOVEM range: " + p)
 			}
 
-			if (rng[0][0] == byte('d') and rng[1][0] == byte('a')) or
-				(rng[0][0] == byte('a') and rng[1][0] == byte('d'))
+			if (rng[0][0] == byte(100) and rng[1][0] == byte(97)) or
+				(rng[0][0] == byte(97) and rng[1][0] == byte(100))
 			{
 				ret 0, error("MOVEM range cannot cross Dn/An groups: " + p)
 			}
@@ -112,12 +112,11 @@ extend class Assembler
 			ret new([]uint16), error("MOVEM only supports .W or .L sizes")
 		}
 
-		if strings.Contains(src.raw, "/") or strings.Contains(src.raw, "-")
+		if src.mode == ModeData or src.mode == ModeAddr or src.reg == RegList
 		{
 			ret self.assembleMovemStore(src, dst, sz)
 		}
-
-		if strings.Contains(dst.raw, "/") or strings.Contains(dst.raw, "-")
+		if dst.mode == ModeData or dst.mode == ModeAddr or dst.reg == RegList
 		{
 			ret self.assembleMovemLoad(src, dst, sz)
 		}

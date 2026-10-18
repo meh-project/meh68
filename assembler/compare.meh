@@ -10,6 +10,8 @@ extend class Assembler
 	{
 		match strings.ToLower(mn.value)
 		{
+			case "cmpm":
+				ret self.assembleCmpm(mn, operands)
 			case "cmp", "cmpa", "cmpi":
 				ret self.assembleCmpFamily(mn, operands)
 			case "tst":
@@ -19,6 +21,17 @@ extend class Assembler
 			default:
 				ret new([]uint16), error("unknown compare instruction: " + mn.value)
 		}
+	}
+
+	fn assembleCmpm(mn:Mnemonic, operands:[]Operand) []uint16, error
+	{
+		if len(operands) != 2 or operands[0].mode != ModeAddrPostInc or operands[1].mode != ModeAddrPostInc
+		{
+			ret new([]uint16), error("CMPM requires two postincrement address registers")
+		}
+		opword, err = applyCommonSize(0xB108, mn.size)
+		if err != nil { ret new([]uint16), err }
+		ret [uint16(opword | (int64(operands[1].reg) << 9) | int64(operands[0].reg))], nil
 	}
 
 	fn assembleCmpFamily(mn:Mnemonic, operands:[]Operand) []uint16, error
@@ -46,6 +59,7 @@ extend class Assembler
 
 	fn assembleCmp(mn:Mnemonic, src:Operand, dst:Operand) []uint16, error
 	{
+		if dst.mode == ModeAddr { ret self.assembleCmpa(mn, src, dst) }
 		if dst.mode != ModeData
 		{
 			ret new([]uint16), error("CMP destination must be a data register")
