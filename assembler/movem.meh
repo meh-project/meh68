@@ -11,7 +11,7 @@ fn parseRegIndex(reg:string) int64, error
 	{
 		ret 15, nil
 	}
-	if len(r) < 2
+	if len(r) != 2
 	{
 		ret 0, error("invalid register name: " + reg)
 	}
@@ -66,6 +66,7 @@ fn parseMovemList(list:string) uint16, error
 			{
 				ret 0, error("invalid MOVEM range: " + p)
 			}
+			if start / 8 != end / 8 { ret 0, error("MOVEM range cannot cross Dn/An groups") }
 			if start > end
 			{
 				tmp = start

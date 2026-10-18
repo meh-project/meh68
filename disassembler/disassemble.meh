@@ -600,14 +600,7 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 			rw, r2, r3 = decodeCmpm(op)
 			ret rw, r2, r3
 		}
-		if (op & DirectionBit) == 0 and (op & 0x00C0) != 0
-		{
-			if (op & 0x01F8) == 0x0180
-			{
-				rw, r2, r3 = decodeChk(op, pc, code)
-				ret rw, r2, r3
-			}
-		}
+
 		rw, r2, r3 = decodeCmp(op, pc, code)
 		ret rw, r2, r3
 	}
@@ -652,11 +645,7 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		rw, r2, r3 = decodeMovem(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & 0xF100) == OPADDX or (op & 0xF100) == OPSUBX
-	{
-		rw, r2, r3 = decodeAddxSubx(op, pc, code)
-		ret rw, r2, r3
-	}
+
 	if hi == OPShiftRotateBase
 	{
 		if (op & 0x00C0) == 0x00C0 { ret decodeMemoryShiftRotate(op, pc, code) }

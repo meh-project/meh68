@@ -33,7 +33,7 @@ fn check(t:test.Tester, src:string, expected:string)
 		t.fail(src + " -> unexpected error: " + format("{}", err))
 		ret
 	}
-	t.equalStr(got, expected, src)
+	t.equalStr(got, expected, format("{}: expected {}, got {}", src, expected, got))
 }
 
 fn testImmediateSizes(t:test.Tester)
@@ -400,6 +400,45 @@ fn testBranchBoundaries(t:test.Tester)
 	check(t, "dbra d7,target\norg 32769\ntarget:", "51cf7fff")
 	check(t, "target: nop\norg 32766\ndbra d0,target", "4e7151c88000")
 	for src = ["bra.s target\norg 130\ntarget:", "org 1\ntarget:\norg 128\nbra.s target", "bra.w target\norg 32770\ntarget:", "org 1\ntarget:\norg 32768\nbra.w target", "dbra d0,target\norg 32770\ntarget:", "org 1\ntarget:\norg 32768\ndbra d0,target"]
+	{
+		reject(t, src)
+	}
+}
+
+fn testRemainingDialectForms(t:test.Tester)
+{
+	check(t, "move d0,d7", "3e00")
+	check(t, "move.w 0x4(a0),d7", "3e280004")
+	check(t, "movea d0,a7", "3e40")
+	check(t, "movep 4(a0),d7", "0f080004")
+	check(t, "bhs.s target\nnop\ntarget: nop", "64024e714e71")
+	check(t, "blo.s target\nnop\ntarget: nop", "65024e714e71")
+	check(t, "shs d7\nslo (a0)", "54c755d0")
+	check(t, "target: nop\ndbhs d7,target\ndblo d0,target", "4e7154cffffc55c8fff8")
+	check(t, "move.l 4(a0),8(a7)", "2f6800040008")
+	check(t, "move.b 127(a0,d7.l),-32768(a7)", "1f70787f8000")
+	check(t, "move.w ($12345678).l,($abcd).w", "31f912345678abcd")
+	for src = ["movem.w d00,(a0)", "movem.w d0- a1,(a0)", "move.b #'\\q',d0", "move.b #'\\xgg',d0", "move.b #'\\x100',d0", "move.b #'\\777',d0", "move.b #'\\0000',d0"]
+	{
+		reject(t, src)
+	}
+}
+
+fn testIndexedLabelResolution(t:test.Tester)
+{
+	check(t, "move.w target(pc,d7.l),d0\ntarget: nop", "303b78024e71")
+	check(t, "target: nop\nmove.w target(pc,a7.w),d0", "4e71303bf0fc")
+	check(t, "btst #7,target(pc,d0.w)\ntarget: nop", "083b000700024e71")
+	reject(t, "move.w target(pc,d0.w),d0\norg 130\ntarget:")
+	reject(t, "org $fffffffe\nds.l 1\ntarget:\norg 0\nlea target,a0")
+}
+
+fn testDirectiveNumericLimits(t:test.Tester)
+{
+	check(t, "dc.b -128,255", "80ff")
+	check(t, "dc.w -32768,65535", "8000ffff")
+	check(t, "dc.l -2147483648,4294967295", "80000000ffffffff")
+	for src = ["dc.b -129", "dc.b 256", "dc.w -32769", "dc.w 65536", "dc.l -2147483649", "dc.l 4294967296"]
 	{
 		reject(t, src)
 	}

@@ -124,3 +124,12 @@ fn testReferenceRoundTrips(t:test.Tester)
 		roundTrip(t, fields[1], src + "\nrts")
 	}
 }
+
+fn testSymbolicPCReferences(t:test.Tester)
+{
+	roundTrip(t, "forward PC label", "lea target(pc),a0\nnop\ntarget: rts")
+	roundTrip(t, "backward PC label", "target: nop\nlea target(pc),a0\nrts")
+	roundTrip(t, "MOVEM PC base", "movem.w target(pc),d0\ntarget: rts")
+	roundTrip(t, "BTST PC base", "btst #7,target(pc)\ntarget: rts")
+	roundTrip(t, "indexed PC label", "move.w target(pc,d7.l),d0\ntarget: rts")
+}

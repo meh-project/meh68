@@ -10,7 +10,7 @@ fn main()
 	root.addPos("INPUT", "Binary file to disassemble", true)
 	root.addStr("o", "out", "Write disassembly to file (default: stdout)", "")
 
-	root.setHandler(fn (opt:ArgParser, rest:[]string) error
+	root.setHandler(fn (opt:ArgParser, _rest:[]string) error
 	{
 		input = opt.getPosStr("INPUT")
 		if input == ""
@@ -32,7 +32,6 @@ fn main()
 			{
 				ret werr
 			}
-			println("Disassembly written to {}", outFile)
 			ret nil
 		}
 
@@ -43,11 +42,8 @@ fn main()
 	e = RunApp(root, argv)
 	if e != nil
 	{
-		if e.str() == "a command is required"
-		{
-			ret
-		}
-		println("dis68: {}", e)
+		errOut = os.Stderr()
+		_written, _writeErr = errOut.writeStr(format("dis68: {}\n", e))
 		exit(1)
 	}
 }

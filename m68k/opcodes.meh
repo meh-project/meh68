@@ -139,6 +139,7 @@ fn BranchOpcode(name:string) uint16, bool
 	}
 }
 
+// ConditionCode returns the four-bit MC68000 condition, including HS/LO aliases.
 fn ConditionCode(name:string) uint16, bool
 {
 	match name
@@ -147,8 +148,8 @@ fn ConditionCode(name:string) uint16, bool
 		case "f": ret 0x1, true
 		case "hi": ret 0x2, true
 		case "ls": ret 0x3, true
-		case "cc": ret 0x4, true
-		case "cs": ret 0x5, true
+		case "cc", "hs": ret 0x4, true
+		case "cs", "lo": ret 0x5, true
 		case "ne": ret 0x6, true
 		case "eq": ret 0x7, true
 		case "vc": ret 0x8, true

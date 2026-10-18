@@ -31,6 +31,7 @@ fn Assemble(src:string, baseAddress:int64) []byte, error
 
 fn pcRelativeAllowed(mn:Mnemonic, index:int64, count:int64) bool
 {
+	if mn.value == "btst" { ret index == 1 }
 	if count == 1
 	{
 		v = strings.ToLower(mn.value)
@@ -281,7 +282,7 @@ extend class Assembler
 		{
 			op = operands[i]
 			isBareLabel = op.mode == ModeOther and op.reg == RegLabel
-			isExplicitPCRel = op.mode == ModeOther and op.reg == ModePCRelative and op.label != ""
+			isExplicitPCRel = op.mode == ModeOther and (op.reg == ModePCRelative or op.reg == RegPCIndex) and op.label != ""
 
 			if isBareLabel or isExplicitPCRel
 			{
@@ -303,6 +304,7 @@ extend class Assembler
 					continue
 				}
 
+				if finalPass and !fitsValue(target, Size.Long) { ret new([]uint16), error("label address out of 32-bit range: " + op.label) }
 				offsetPC = pc + 2
 				if n.mnemonic.value == "movem" or (n.mnemonic.value == "btst" and len(operands) == 2 and operandIsImmediate(operands[0])) { offsetPC += 2 }
 				offset = target - offsetPC
@@ -314,6 +316,12 @@ extend class Assembler
 
 				if isExplicitPCRel
 				{
+					if op.reg == RegPCIndex
+					{
+						if finalPass and (offset < -128 or offset > 127) { ret new([]uint16), error("PC-index label displacement out of range") }
+						operands[i].extensionWords = [uint16((int64(op.extensionWords[0]) & 0xFF00) | (offset & 255))]
+						continue
+					}
 					if finalPass and (offset < BranchDispMin or offset > BranchDispMax)
 					{
 						ret new([]uint16), error("pc-relative reference to '" + op.label + "' is out of range")

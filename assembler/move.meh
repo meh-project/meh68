@@ -70,6 +70,7 @@ extend class Assembler
 			ret [uint16(opword)], nil
 		}
 
+		if mn.size == Size.Invalid { mn.size = Size.Word }
 		if dst.mode == ModeAddr
 		{
 			opword:int64 = 0

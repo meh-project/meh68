@@ -77,10 +77,7 @@ extend class Assembler
 				{
 					ret self.assembleMoveFromSr(op2)
 				}
-				if strings.EqualFold(op1.raw, "ccr")
-				{
-					ret self.assembleMoveFromCcr(op2)
-				}
+
 				if strings.EqualFold(op2.raw, "usp")
 				{
 					ret assembleMoveToUsp(op1)
@@ -156,15 +153,4 @@ extend class Assembler
 		ret encodeWords(opword, eaExt), nil
 	}
 
-	fn assembleMoveFromCcr(dst:Operand) []uint16, error
-	{
-		eaBits, eaExt, err = self.encodeEA(dst, Size.Word)
-		if err != nil
-		{
-			ret new([]uint16), err
-		}
-		opword:int64 = int64(OPMOVEFromCCR)
-		opword |= int64(eaBits)
-		ret encodeWords(opword, eaExt), nil
-	}
 }

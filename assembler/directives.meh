@@ -1,6 +1,8 @@
 @mod assembler
 @inc strings
 @dot strings
+@inc m68k
+@dot m68k
 
 struct DcToken
 {
@@ -172,6 +174,11 @@ extend class Assembler
 			{
 				ret new([]byte), error("invalid constant '" + tok.value + "': " + format("{}", err))
 			}
+
+			valueSize = Size.Word
+			if elementSize == 1 { valueSize = Size.Byte }
+			else if elementSize == 4 { valueSize = Size.Long }
+			if !fitsValue(val, valueSize) { ret new([]byte), error("data constant out of range for " + directive) }
 
 			if elementSize == 1
 			{

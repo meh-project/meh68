@@ -1,0 +1,54 @@
+#!/bin/bash
+# Run after a fresh `mehc build -F`, from anywhere inside the checkout.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+smoke_dir=$(mktemp -d "${TMPDIR:-/tmp}/meh68-smoke.XXXXXX")
+trap 'rm -rf "$smoke_dir"' EXIT
+
+expect_failure() {
+	if "$@" >"$smoke_dir/stdout" 2>"$smoke_dir/stderr"; then
+		printf 'Expected failure: %s\n' "$*" >&2
+		exit 1
+	fi
+	if [[ ! -s "$smoke_dir/stdout" && ! -s "$smoke_dir/stderr" ]]; then
+		printf 'Missing error message: %s\n' "$*" >&2
+		exit 1
+	fi
+}
+
+./asm68 --help >"$smoke_dir/asm-help"
+./dis68 --help >"$smoke_dir/dis-help"
+for source in examples/*.asm; do
+	./asm68 -o "$smoke_dir/example.bin" "$source"
+	./dis68 -o "$smoke_dir/example.asm" "$smoke_dir/example.bin"
+	test -s "$smoke_dir/example.bin"
+	test -s "$smoke_dir/example.asm"
+done
+
+printf 'start: nop\n' >"$smoke_dir/one.asm"
+printf 'bra.s start\nrts\n' >"$smoke_dir/two.asm"
+printf '\x4e\x71\x60\xfc\x4e\x75' >"$smoke_dir/expected.bin"
+./asm68 -o "$smoke_dir/actual.bin" "$smoke_dir/one.asm" "$smoke_dir/two.asm"
+cmp "$smoke_dir/expected.bin" "$smoke_dir/actual.bin"
+./asm68 --out "$smoke_dir/long-option.bin" "$smoke_dir/one.asm" "$smoke_dir/two.asm"
+cmp "$smoke_dir/expected.bin" "$smoke_dir/long-option.bin"
+./asm68 "$smoke_dir/one.asm" >"$smoke_dir/hexdump"
+test -s "$smoke_dir/hexdump"
+./dis68 "$smoke_dir/actual.bin" >"$smoke_dir/listing.asm"
+./dis68 --out "$smoke_dir/file.asm" "$smoke_dir/actual.bin"
+cmp "$smoke_dir/listing.asm" "$smoke_dir/file.asm"
+./asm68 -o "$smoke_dir/roundtrip.bin" "$smoke_dir/file.asm"
+cmp "$smoke_dir/expected.bin" "$smoke_dir/roundtrip.bin"
+
+printf 'moveq #128,d0\n' >"$smoke_dir/bad.asm"
+printf 'keep this output\n' >"$smoke_dir/preserved.bin"
+cp "$smoke_dir/preserved.bin" "$smoke_dir/preserved-copy.bin"
+expect_failure ./asm68 -o "$smoke_dir/preserved.bin" "$smoke_dir/bad.asm"
+cmp "$smoke_dir/preserved.bin" "$smoke_dir/preserved-copy.bin"
+expect_failure ./asm68
+expect_failure ./dis68
+expect_failure ./asm68 "$smoke_dir/missing.asm"
+expect_failure ./dis68 "$smoke_dir/missing.bin"
+expect_failure ./asm68 -o "$smoke_dir/missing/output.bin" "$smoke_dir/one.asm"
+expect_failure ./dis68 -o "$smoke_dir/missing/output.asm" "$smoke_dir/actual.bin"
+printf 'CLI smoke tests passed.\n'

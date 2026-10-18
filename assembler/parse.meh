@@ -37,6 +37,8 @@ fn parseMnemonic(s:string) Mnemonic, error
 	parts = strings.Split(strings.ToLower(s), ".")
 	mn:Mnemonic = new Mnemonic
 	mn.value = parts[0]
+	if mn.value == "bhs" { mn.value = "bcc" }
+	else if mn.value == "blo" { mn.value = "bcs" }
 	mn.size = Size.Invalid
 	if len(parts) > 2 { ret mn, error("too many size suffixes") }
 	if len(parts) > 1 and parts[1] == "s" and !IsBranchMnemonic(mn.value)
@@ -68,7 +70,7 @@ fn isIdentChar(c:byte) bool
 
 fn isExprChar(c:byte) bool
 {
-	ret IsHexDigit(c) or c == byte(36) or c == byte(37) or
+	ret IsHexDigit(c) or c == byte(120) or c == byte(88) or c == byte(36) or c == byte(37) or
 		c == byte(45) or c == byte(92)
 }
 
@@ -645,6 +647,7 @@ extend class Assembler
 		op.mode = ModeOther
 		op.reg = RegPCIndex
 
+		if isBareLabel(prefix) { op.label = strings.ToLower(prefix); prefix = "" }
 		disp:int64 = 0
 		if prefix != ""
 		{

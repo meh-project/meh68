@@ -47,7 +47,7 @@ extend class Assembler
 
 		match mn.size
 		{
-			case Size.Word:
+			case Size.Invalid, Size.Word:
 				opword |= 0
 			case Size.Long:
 				opword |= 0x0040
