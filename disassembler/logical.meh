@@ -35,8 +35,16 @@ fn decodeImmediateLogical(op:uint16, pc:int64, code:[]byte) string, string, int6
 		ret "dc.w", format("0x{:04x}", op), 0
 	}
 
-	immText, immUsed = readImmediateBySize(code, pc, sizeBits)
+	if sizeBits == 3
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
 	ea = op & m68k.EAMask
+	if !isDataAlterableEA(ea)
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
+	immText, immUsed = readImmediateBySize(code, pc, sizeBits)
 	eaText, eaUsed = decodeEA(ea, pc + immUsed, code, sizeBits)
 
 	ret mn + sizeSuffix(sizeBits), immText + "," + eaText, immUsed + eaUsed
@@ -68,6 +76,17 @@ fn decodeLogical(op:uint16, pc:int64, code:[]byte) string, string, int64
 	dir = (op & m68k.DirectionBit) != 0
 	reg = int64((op >> 9) & 7)
 	ea = op & m68k.EAMask
+	if dir
+	{
+		if !isMemoryAlterableEA(ea)
+		{
+			ret "dc.w", format("0x{:04x}", op), 0
+		}
+	}
+	else if !isDataEA(ea)
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
 	eaText, used = decodeEA(ea, pc, code, size)
 
 	if dir

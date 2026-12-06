@@ -32,6 +32,10 @@ fn decodeCmp(op:uint16, pc:int64, code:[]byte) string, string, int64
 			ret "dc.w", format("0x{:04x}", op), 0
 		}
 		ea = op & m68k.EAMask
+		if !isDataAlterableEA(ea)
+		{
+			ret "dc.w", format("0x{:04x}", op), 0
+		}
 		eaText, used = decodeEA(ea, pc, code, size)
 		ret mn + sizeStr, format("d{},{}", reg, eaText), used
 	}
@@ -57,6 +61,14 @@ fn decodeCmp(op:uint16, pc:int64, code:[]byte) string, string, int64
 	}
 
 	ea = op & m68k.EAMask
+	if mn == "cmpa"
+	{
+		if !isValidEA(ea) { ret "dc.w", format("0x{:04x}", op), 0 }
+	}
+	else if !isValidEA(ea) or (size == 0 and ((ea >> 3) & 7) == 1)
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
 	eaText, used = decodeEA(ea, pc, code, size)
 
 	if mn == "cmpa"
@@ -70,6 +82,10 @@ fn decodeChk(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
 	reg = int64((op >> 9) & 7)
 	ea = op & m68k.EAMask
+	if !isDataEA(ea)
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
 	eaText, used = decodeEA(ea, pc, code, 1)
 	ret "chk.w", format("{},d{}", eaText, reg), used
 }
@@ -88,6 +104,10 @@ fn decodeCmpm(op:uint16) string, string, int64
 fn decodeTas(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
 	ea = op & m68k.EAMask
+	if !isDataAlterableEA(ea)
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
 	eaText, used = decodeEA(ea, pc, code, 0)
 	ret "tas", eaText, used
 }

@@ -87,6 +87,10 @@ fn decodeJmpJsr(op:uint16, pc:int64, code:[]byte) string, string, int64
 	}
 
 	ea = op & m68k.EAMask
+	if !isControlEA(ea)
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
 	size:int64 = 1
 	if (ea >> 3) == 7
 	{
@@ -106,6 +110,10 @@ fn decodeScc(op:uint16, pc:int64, code:[]byte) string, string, int64
 	mn = "s" + condName(cond)
 
 	ea = op & m68k.EAMask
+	if !isDataAlterableEA(ea)
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
 	eaText, used = decodeEA(ea, pc, code, 0)
 	ret mn, eaText, used
 }

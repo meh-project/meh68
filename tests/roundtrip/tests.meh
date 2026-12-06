@@ -132,3 +132,60 @@ fn testSymbolicPCReferences(t:test.Tester)
 	roundTrip(t, "BTST PC base", "btst #7,target(pc)\ntarget: rts")
 	roundTrip(t, "indexed PC label", "move.w target(pc,d7.l),d0\ntarget: rts")
 }
+
+fn roundTripBytes(t:test.Tester, label:string, code:[]byte)
+{
+	text, derr = disassembler.Disassemble(code)
+	if derr != nil
+	{
+		t.fail(label + ": disassemble failed: " + format("{}", derr))
+		ret
+	}
+	got, aerr = assembler.Assemble(clean(text), 0)
+	if aerr != nil
+	{
+		t.fail(label + ": re-assemble failed: " + format("{}", aerr) + "\n" + text)
+		ret
+	}
+	t.equal(int64(len(got)), int64(len(code)), label + " length")
+	if len(got) != len(code)
+	{
+		ret
+	}
+	for i = 0; i < len(code); i += 1
+	{
+		if got[i] != code[i]
+		{
+			t.fail(format("{}: byte mismatch at {}: {:02x} != {:02x}\n{}", label, i, got[i], code[i], text))
+			ret
+		}
+	}
+}
+
+fn testRoundTripFidelityEdgeCases(t:test.Tester)
+{
+	bra126 = new([]byte)
+	bra126.append(0x60)
+	bra126.append(0x7E)
+	for i = 0; i < 63; i += 1
+	{
+		bra126.append(0x4E)
+		bra126.append(0x71)
+	}
+	bra126.append(0x4E)
+	bra126.append(0x75)
+
+	roundTripBytes(t, "CMPM_BWL", [byte(0xB1), 0x09, 0xB1, 0x49, 0xB1, 0x89, 0x4E, 0x75])
+	roundTripBytes(t, "DynamicBTSTImmediate", [byte(0x01), 0x3C, 0x00, 0x05, 0x4E, 0x75])
+	roundTripBytes(t, "LeadingOddZeroAndNonZeroData", [byte(0x60), 0x04, 0x00, 0x01, 0x02, 0x03, 0x4E, 0x75])
+	roundTripBytes(t, "OddAddressLabelInData", [byte(0x41), 0xFA, 0x00, 0x05, 0x4E, 0x75, 0x41, 0x42, 0x43, 0x44])
+	roundTripBytes(t, "OutOfBoundsBranch", [byte(0x60), 0x10, 0x4E, 0x75])
+	roundTripBytes(t, "OutOfBoundsDbcc", [byte(0x51), 0xC8, 0x00, 0x10, 0x4E, 0x75])
+	roundTripBytes(t, "MidInstructionBranch", [byte(0x60), 0x00, 0x00, 0x00, 0x4E, 0x75])
+	roundTripBytes(t, "MidInstructionPCRel", [byte(0x41), 0xFA, 0x00, 0x00, 0x4E, 0x75])
+	roundTripBytes(t, "TruncatedLinkEOF", [byte(0x4E), 0x50])
+	roundTripBytes(t, "TruncatedBraWordEOF", [byte(0x60), 0x00])
+	roundTripBytes(t, "StaticBTST_PCRel", [byte(0x08), 0x3A, 0x00, 0x03, 0x00, 0x04, 0x4E, 0x75, 0xAA, 0x55])
+	roundTripBytes(t, "DynamicBTST_PCRel", [byte(0x01), 0x3A, 0x00, 0x04, 0x4E, 0x75, 0xAA, 0x55])
+	roundTripBytes(t, "ShortForwardBranchMax126", bra126)
+}

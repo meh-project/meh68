@@ -31,6 +31,7 @@ fn decodeSingleOperand(op:uint16, pc:int64, code:[]byte) string, string, int64
 			if (op & 0x00C0) == 0x0000
 			{
 				ea = op & m68k.EAMask
+				if !isDataAlterableEA(ea) { ret "dc.w", format("0x{:04x}", op), 0 }
 				eaText, used = decodeEA(ea, pc, code, 0)
 				ret "nbcd", eaText, used
 			}
@@ -40,8 +41,10 @@ fn decodeSingleOperand(op:uint16, pc:int64, code:[]byte) string, string, int64
 	}
 
 	sizeField = int64((op >> 6) & 3)
-	sizeStr = sizeSuffix(sizeField)
+	if sizeField == 3 { ret "dc.w", format("0x{:04x}", op), 0 }
 	ea = op & m68k.EAMask
+	if !isDataAlterableEA(ea) { ret "dc.w", format("0x{:04x}", op), 0 }
+	sizeStr = sizeSuffix(sizeField)
 
 	eaText, used = decodeEA(ea, pc, code, sizeField)
 	ret mn + sizeStr, eaText, used

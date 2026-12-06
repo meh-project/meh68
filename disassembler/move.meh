@@ -24,12 +24,15 @@ fn decodeMoveGeneral(op:uint16, pc:int64, code:[]byte) string, string, int64
 
 	srcEA = uint16(((op >> 3) & m68k.RegMask) << 3) | uint16(op & m68k.RegMask)
 	dstEA = uint16(((op >> 6) & m68k.RegMask) << 3) | uint16((op >> 9) & m68k.RegMask)
+	dstMode = (op >> 6) & m68k.RegMask
+	if dstMode == 1 and sizeBits == 1 { ret "dc.w", format("0x{:04x}", op), 0 }
+	if !isValidEA(srcEA) or (sizeBits == 1 and ((srcEA >> 3) & 7) == 1) { ret "dc.w", format("0x{:04x}", op), 0 }
+	if dstMode != 1 and !isDataAlterableEA(dstEA) { ret "dc.w", format("0x{:04x}", op), 0 }
 	eaSize:int64 = 0
 	if sizeBits == 2 { eaSize = 2 }
 	else if sizeBits == 3 { eaSize = 1 }
 	srcText, cons1 = decodeEA(srcEA, pc, code, eaSize)
 	dstText, cons2 = decodeEA(dstEA, pc + cons1, code, eaSize)
-	dstMode = (op >> 6) & m68k.RegMask
 
 	if dstMode == 1
 	{
@@ -55,11 +58,20 @@ fn decodeMovem(op:uint16, pc:int64, code:[]byte) string, string, int64
 	}
 
 	ea = op & m68k.EAMask
+	if isLoad
+	{
+		if !isMovemLoadEA(ea) { ret "dc.w", format("0x{:04x}", op), 0 }
+	}
+	else if !isMovemStoreEA(ea)
+	{
+		ret "dc.w", format("0x{:04x}", op), 0
+	}
 	if pc + 2 > len(code)
 	{
 		ret "movem" + size, "?", 0
 	}
 	mask = m68k.ReadU16(code, pc)
+	if mask == 0 { ret "dc.w", format("0x{:04x}", op), 0 }
 
 	eaText, used = decodeEA(ea, pc + 2, code, 0)
 	if !isLoad and (ea >> 3) == m68k.ModeAddrPreDec
@@ -141,17 +153,22 @@ fn decodeMoveSystemRegister(op:uint16, pc:int64, code:[]byte) string, string, in
 	}
 
 	ea = op & m68k.EAMask
-	eaText, used = decodeEA(ea, pc, code, 1)
 	if (op & m68k.OpcodeMask) == m68k.OPMOVEFromSR
 	{
+		if !isDataAlterableEA(ea) { ret "dc.w", format("0x{:04x}", op), 0 }
+		eaText, used = decodeEA(ea, pc, code, 1)
 		ret "move", "sr," + eaText, used
 	}
 	if (op & m68k.OpcodeMask) == m68k.OPMOVEToCCR
 	{
+		if !isDataEA(ea) { ret "dc.w", format("0x{:04x}", op), 0 }
+		eaText, used = decodeEA(ea, pc, code, 1)
 		ret "move", eaText + ",ccr", used
 	}
 	if (op & m68k.OpcodeMask) == m68k.OPMOVEToSR
 	{
+		if !isDataEA(ea) { ret "dc.w", format("0x{:04x}", op), 0 }
+		eaText, used = decodeEA(ea, pc, code, 1)
 		ret "move", eaText + ",sr", used
 	}
 	ret "dc.w", format("${:04x}", op), 0

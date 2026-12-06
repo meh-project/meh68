@@ -18,6 +18,8 @@ fn decodeMemoryShiftRotate(op:uint16, pc:int64, code:[]byte) string, string, int
 {
 	names = ["asr.w", "asl.w", "lsr.w", "lsl.w", "roxr.w", "roxl.w", "ror.w", "rol.w"]
 	mn = names[int64((op >> 8) & 7)]
-	ops, used = decodeEA(op & m68k.EAMask, pc, code, 1)
+	ea = op & m68k.EAMask
+	if !isMemoryAlterableEA(ea) { ret "dc.w", format("0x{:04x}", op), 0 }
+	ops, used = decodeEA(ea, pc, code, 1)
 	ret mn, ops, used
 }

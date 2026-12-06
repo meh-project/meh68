@@ -307,8 +307,59 @@ fn normalizeMovepForAssembly(s:string) string
 	ret out
 }
 
-fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32]int64, limit:int64, collect:bool) string
+fn isValidEA(ea:uint16) bool
 {
+	mode = (ea >> 3) & 7
+	reg = ea & 7
+	ret mode <= 6 or reg <= 4
+}
+
+fn isDataEA(ea:uint16) bool
+{
+	ret ((ea >> 3) & 7) != 1 and isValidEA(ea)
+}
+
+fn isAlterableEA(ea:uint16) bool
+{
+	mode = (ea >> 3) & 7
+	reg = ea & 7
+	ret mode <= 6 or (mode == 7 and reg <= 1)
+}
+
+fn isDataAlterableEA(ea:uint16) bool
+{
+	ret ((ea >> 3) & 7) != 1 and isAlterableEA(ea)
+}
+
+fn isMemoryAlterableEA(ea:uint16) bool
+{
+	mode = (ea >> 3) & 7
+	ret mode >= 2 and isAlterableEA(ea)
+}
+
+fn isControlEA(ea:uint16) bool
+{
+	mode = (ea >> 3) & 7
+	reg = ea & 7
+	ret mode == 2 or mode == 5 or mode == 6 or (mode == 7 and reg <= 3)
+}
+
+fn isMovemStoreEA(ea:uint16) bool
+{
+	mode = (ea >> 3) & 7
+	reg = ea & 7
+	ret mode == 2 or mode == 4 or mode == 5 or mode == 6 or (mode == 7 and reg <= 1)
+}
+
+fn isMovemLoadEA(ea:uint16) bool
+{
+	mode = (ea >> 3) & 7
+	ret mode == 3 or isControlEA(ea)
+}
+
+fn resolvePCRelativeOperands(mn:string, operands:string, instrAddr:int64, labels:map[uint32]int64, limit:int64, collect:bool) string
+{
+	keepExplicitPC = mn == "jmp" or mn == "jsr" or strings.HasPrefix(mn, "btst")
 	out = ""
 	i = 0
 	for i < len(operands)
@@ -331,7 +382,7 @@ fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32
 				operands[k] == byte(44) and operands[k + 1] == byte(112) and
 				operands[k + 2] == byte(99) and operands[k + 3] == byte(41)
 			{
-				num, pok = parseInt(operands[j:k])
+				num, _ = parseInt(operands[j:k])
 				if neg
 				{
 					num = -num
@@ -346,7 +397,12 @@ fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32
 				target = uint32(targetAddress)
 				if collect { labels[target] = int64(LabelType.JumpTarget) }
 				resolvedType, present = labels[target]
-				if present { out += labelName(int64(target), resolvedType) }
+				if present
+				{
+					name = labelName(int64(target), resolvedType)
+					if keepExplicitPC { out += name + "(pc)" }
+					else { out += name }
+				}
 				else { out += operands[i:k + 4] }
 
 				i = k + 4

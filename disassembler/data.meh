@@ -78,16 +78,7 @@ fn formatHexBytes(data:[]byte) string
 		i += bytesPerLine
 		remaining -= bytesPerLine
 	}
-	if remaining > 1
-	{
-		split = remaining / 2 * 2
-		out.append(writeHexLine(data[i:i + split]))
-		if split < remaining
-		{
-			out.append(writeHexLine(data[i + split:i + remaining]))
-		}
-	}
-	else
+	if remaining > 0
 	{
 		out.append(writeHexLine(data[i:i + remaining]))
 	}
@@ -114,8 +105,12 @@ fn analyzeAndFormatData(data:[]byte) string
 		zeroLen = i - zeroStart
 		if zeroLen > 0
 		{
-			out.append(formatZeroRun(zeroLen))
-			continue
+			if zeroLen >= 4 or i == len(data)
+			{
+				out.append(formatZeroRun(zeroLen))
+				continue
+			}
+			i = zeroStart
 		}
 
 		nonZeroStart = i
@@ -130,6 +125,10 @@ fn analyzeAndFormatData(data:[]byte) string
 				}
 				if j - i >= 4
 				{
+					if (i - nonZeroStart) % 2 != 0
+					{
+						i += 1
+					}
 					break
 				}
 				i = j
