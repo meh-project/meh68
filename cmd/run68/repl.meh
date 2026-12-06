@@ -72,33 +72,14 @@ class Debugger
 		writeOut("=> " + line + "\n")
 	}
 
-	fn printHelp()
+	fn printHelp(fields:[]string)
 	{
-		writeOut("run68 Action Replay-style monitor commands:\n")
-		writeOut("  <reg>                  Show register in hex, decimal, and binary (e.g. d0, a7, pc, sr)\n")
-		writeOut("  r [-d] [-b] [reg=val]  Show all registers or set register value\n")
-		writeOut("  g [addr]               Go (run from PC or jump to addr)\n")
-		writeOut("  t [n] | s [n]          Trace / single-step n instructions (default 1)\n")
-		writeOut("  so                     Step over BSR/JSR\n")
-		writeOut("  fin                    Run until current subroutine returns (RTS)\n")
-		writeOut("  d [addr] [count]       Disassemble instructions (Enter continues)\n")
-		writeOut("  m[.b|.w|.l] [addr] [n] Hex + ASCII memory dump (Enter continues)\n")
-		writeOut("  w[.b|.w|.l] addr v...  Write byte/word/long values to memory\n")
-		writeOut("  a addr <instruction>   Assemble instruction directly into memory\n")
-		writeOut("  st [n]                 Show top n longs on stack (A7)\n")
-		writeOut("  b [addr] / bd addr     List/set or delete execution breakpoint\n")
-		writeOut("  wp [addr] [r|w|rw]     List/set memory watchpoint (wpd addr to delete)\n")
-		writeOut("  f addr len <hex|\"s\">   Find hex bytes or ASCII string in memory\n")
-		writeOut("  fill addr len byte     Fill memory range with byte\n")
-		writeOut("  cp src dst len         Copy memory range\n")
-		writeOut("  bt                     Show trace backtrace (recent PCs)\n")
-		writeOut("  l file [addr]          Load .bin or .asm/.s file into memory and set PC\n")
-		writeOut("  snap [name]            Save CPU + RAM snapshot (default: 'default')\n")
-		writeOut("  restore [name]         Restore saved snapshot\n")
-		writeOut("  fake [addr val|counter] List or set faked address (unfake addr to remove)\n")
-		writeOut("  reset [addr]           Reset CPU state\n")
-		writeOut("  info                   Show VM status\n")
-		writeOut("  q | quit | exit        Quit monitor\n")
+		if len(fields) >= 2
+		{
+			printCommandHelp(fields[1])
+			ret
+		}
+		printHelpSummary()
 	}
 
 	fn cmdStep(count:int64)
@@ -252,7 +233,7 @@ class Debugger
 		}
 
 		if cmd == "q" or cmd == "quit" or cmd == "exit" { ret false }
-		if cmd == "help" or cmd == "?" { self.printHelp(); self.lastCmd = ""; ret true }
+		if cmd == "help" or cmd == "?" { self.printHelp(fields); self.lastCmd = ""; ret true }
 
 		if cmd == "r" or cmd == "reg" or cmd == "regs"
 		{

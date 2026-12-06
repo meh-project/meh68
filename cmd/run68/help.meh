@@ -1,0 +1,205 @@
+@mod main
+@inc strings
+
+fn printHelpSummary()
+{
+	writeOut("run68 Action Replay-style monitor commands:\n")
+	writeOut("  <reg>                  Show register in hex, decimal, and binary (e.g. d0, a7, pc, sr)\n")
+	writeOut("  r [-d] [-b] [reg=val]  Show all registers or set register value\n")
+	writeOut("  g [addr]               Go (run from PC or jump to addr)\n")
+	writeOut("  t [n] | s [n]          Trace / single-step n instructions (default 1)\n")
+	writeOut("  so                     Step over BSR/JSR\n")
+	writeOut("  fin                    Run until current subroutine returns (RTS)\n")
+	writeOut("  d [addr] [count]       Disassemble instructions (Enter continues)\n")
+	writeOut("  m[.b|.w|.l] [addr] [n] Hex + ASCII memory dump (Enter continues)\n")
+	writeOut("  w[.b|.w|.l] addr v...  Write byte/word/long values to memory\n")
+	writeOut("  a addr <instruction>   Assemble instruction directly into memory\n")
+	writeOut("  st [n]                 Show top n longs on stack (A7)\n")
+	writeOut("  b [addr] / bd addr     List/set or delete execution breakpoint\n")
+	writeOut("  wp [addr] [r|w|rw]     List/set memory watchpoint (wpd addr to delete)\n")
+	writeOut("  f addr len <hex|\"s\">   Find hex bytes or ASCII string in memory\n")
+	writeOut("  fill addr len byte     Fill memory range with byte\n")
+	writeOut("  cp src dst len         Copy memory range\n")
+	writeOut("  bt                     Show trace backtrace (recent PCs)\n")
+	writeOut("  l file [addr]          Load .bin or .asm/.s file into memory and set PC\n")
+	writeOut("  snap [name]            Save CPU + RAM snapshot (default: 'default')\n")
+	writeOut("  restore [name]         Restore saved snapshot\n")
+	writeOut("  fake [addr val|counter] List or set faked address (unfake addr to remove)\n")
+	writeOut("  reset [addr]           Reset CPU state\n")
+	writeOut("  info                   Show VM status\n")
+	writeOut("  q | quit | exit        Quit monitor\n")
+	writeOut("\nType 'help <command>' (or 'help trap15') for detailed usage and examples.\n")
+}
+
+fn printCommandHelp(rawTopic:string)
+{
+	topic = strings.ToLower(strings.Trim(rawTopic))
+	match topic
+	{
+		case "r", "reg", "regs":
+			writeOut("r [-d] [-b] [reg=val | reg val]\n" +
+				"  Display or modify CPU registers (d0-d7, a0-a7, sp, usp, ssp, pc, sr, ccr).\n" +
+				"  Without arguments, prints the tidy hex table with D and A registers separated.\n" +
+				"  -d adds signed/unsigned decimal for D registers; -b adds 32-bit binary.\n" +
+				"  Typing a bare register name (e.g. 'd0' or 'sr') prints hex, decimal, and binary.\n" +
+				"  Examples:\n" +
+				"    r\n" +
+				"    r -d -b\n" +
+				"    r d0=$1234 a0=$2000\n" +
+				"    d0\n")
+		case "g", "go", "run":
+			writeOut("g [addr]\n" +
+				"  Start or resume execution at full host speed from PC, or jump to addr first.\n" +
+				"  Runs until RTS to sentinel ($FFFFFE), STOP, TRAP #15 exit, breakpoint,\n" +
+				"  watchpoint, fault, or the configured step limit.\n" +
+				"  Examples:\n" +
+				"    g\n" +
+				"    g $1000\n")
+		case "t", "s", "step":
+			writeOut("t [n] | s [n]\n" +
+				"  Execute n instructions (default 1), printing each disassembled instruction\n" +
+				"  together with any registers or SR flags that changed.\n" +
+				"  Pressing Enter on a blank line repeats a single step.\n" +
+				"  Examples:\n" +
+				"    t\n" +
+				"    t 10\n")
+		case "so", "next":
+			writeOut("so | next\n" +
+				"  Step over the current instruction. If PC points at BSR or JSR, runs until\n" +
+				"  the subroutine returns (or a breakpoint/fault hits); otherwise steps once.\n")
+		case "fin", "finish":
+			writeOut("fin | finish\n" +
+				"  Run until the current subroutine returns (SP rises above its current value),\n" +
+				"  or until a breakpoint, watchpoint, or halt condition is hit.\n")
+		case "d", "dis":
+			writeOut("d [addr] [count]\n" +
+				"  Disassemble count instructions (default 10) starting at addr (default PC).\n" +
+				"  Marks PC with '=>' and breakpoints with '*'. Press Enter to continue.\n" +
+				"  Examples:\n" +
+				"    d\n" +
+				"    d $1000 20\n")
+		case "m", "m.b", "m.w", "m.l":
+			writeOut("m[.b|.w|.l] [addr] [len]\n" +
+				"  Dump len bytes (default 128) of memory in hex and ASCII starting at addr.\n" +
+				"  Use m.b (default), m.w, or m.l to group output as bytes, words, or longs.\n" +
+				"  Pressing Enter on a blank line continues from the next address.\n" +
+				"  Examples:\n" +
+				"    m $1000 64\n" +
+				"    m.w $2000 32\n")
+		case "w", "w.b", "w.w", "w.l":
+			writeOut("w[.b|.w|.l] <addr> <val...>\n" +
+				"  Write one or more big-endian byte (w / w.b), word (w.w), or long (w.l)\n" +
+				"  values into memory starting at addr.\n" +
+				"  Examples:\n" +
+				"    w.b $2000 $48 $69 $00\n" +
+				"    w.l $2000 $12345678 $deadbeef\n")
+		case "a", "asm":
+			writeOut("a <addr> <instruction>\n" +
+				"  Assemble a single MC68000 instruction at addr and write its machine code\n" +
+				"  directly into RAM, then display the disassembled result.\n" +
+				"  Examples:\n" +
+				"    a $1000 moveq #42,d0\n" +
+				"    a $1002 rts\n")
+		case "st", "stack":
+			writeOut("st [n]\n" +
+				"  Display the top n 32-bit longwords on the active stack (A7), default 8.\n" +
+				"  Examples:\n" +
+				"    st\n" +
+				"    st 16\n")
+		case "b", "bp", "break", "bd", "bc":
+			writeOut("b [addr] / bd <addr>\n" +
+				"  Manage execution breakpoints. 'b' with no argument lists active breakpoints;\n" +
+				"  'b <addr>' adds one; 'bd <addr>' (or 'bc <addr>') removes it.\n" +
+				"  Examples:\n" +
+				"    b $1010\n" +
+				"    b\n" +
+				"    bd $1010\n")
+		case "wp", "watch", "wpd":
+			writeOut("wp [addr] [r|w|rw] / wpd <addr>\n" +
+				"  Manage memory watchpoints. 'wp' lists active watchpoints; 'wp <addr> [mode]'\n" +
+				"  halts execution when memory at addr is read (r), written (w, default), or\n" +
+				"  either (rw). 'wpd <addr>' removes the watchpoint.\n" +
+				"  Examples:\n" +
+				"    wp $2000 w\n" +
+				"    wp $2000 rw\n" +
+				"    wpd $2000\n")
+		case "f", "find":
+			writeOut("f <addr> <len> <hex bytes... | \"ascii\">\n" +
+				"  Search len bytes of memory starting at addr for a sequence of hex bytes\n" +
+				"  or a double-quoted ASCII string (shows up to 32 matches).\n" +
+				"  Examples:\n" +
+				"    f $1000 $4000 4e 75\n" +
+				"    f $1000 $4000 \"Hello\"\n")
+		case "fill":
+			writeOut("fill <addr> <len> <byte>\n" +
+				"  Fill len bytes of memory starting at addr with the given byte value.\n" +
+				"  Example:\n" +
+				"    fill $2000 256 $00\n")
+		case "cp", "copy":
+			writeOut("cp <src> <dst> <len>\n" +
+				"  Copy len bytes of memory from src to dst.\n" +
+				"  Example:\n" +
+				"    cp $1000 $3000 64\n")
+		case "bt", "trace":
+			writeOut("bt | trace\n" +
+				"  Show the trace backtrace: the last 32 executed PC addresses (oldest first)\n" +
+				"  with their disassembled instructions.\n")
+		case "l", "load":
+			writeOut("l <file> [addr]\n" +
+				"  Load a raw binary or assembly source (.asm/.s/.68k/.m68k) into memory at\n" +
+				"  addr (default current origin), setting PC to addr. Assembly files are\n" +
+				"  assembled in memory with the load address as base origin.\n" +
+				"  Examples:\n" +
+				"    l examples/hello.asm\n" +
+				"    l program.bin $2000\n")
+		case "snap", "save", "restore":
+			writeOut("snap [name] / restore [name]\n" +
+				"  Save or restore a full snapshot of CPU registers, flags, PC, and RAM.\n" +
+				"  Defaults to the snapshot name 'default'.\n" +
+				"  Examples:\n" +
+				"    snap before_loop\n" +
+				"    restore before_loop\n")
+		case "fake", "unfake":
+			writeOut("fake [addr val|counter] / unfake <addr>\n" +
+				"  Stub a memory-mapped or unmapped 24-bit address so reads/writes succeed\n" +
+				"  without causing a bus error.\n" +
+				"    - 'fake' with no arguments lists all custom faked addresses.\n" +
+				"    - 'fake <addr> <val>' returns the constant value <val> on reads (writes\n" +
+				"      update the stored value).\n" +
+				"    - 'fake <addr> counter' returns an auto-incrementing value on each read\n" +
+				"      (useful for polling loops like raster/timer registers).\n" +
+				"    - 'unfake <addr>' removes the stub.\n" +
+				"  Tip: start run68 with '--preset amiga' to stub $DFF000-$DFF1FF and $BFE001.\n" +
+				"  Examples:\n" +
+				"    fake $bfe001 $ff\n" +
+				"    fake $dff006 counter\n" +
+				"    unfake $bfe001\n")
+		case "reset":
+			writeOut("reset [addr]\n" +
+				"  Reset CPU registers, flags, stack pointer, and sentinel RTS return address,\n" +
+				"  setting PC to addr (default current origin). Loaded RAM is preserved.\n" +
+				"  Example:\n" +
+				"    reset $1000\n")
+		case "info":
+			writeOut("info\n" +
+				"  Show VM configuration and state: RAM size, current PC, executed step count,\n" +
+				"  active breakpoints/watchpoints, and whether the Amiga preset is enabled.\n")
+		case "trap15", "trap":
+			writeOut("TRAP #15 built-in host I/O (active when vector $00BC is 0; disable with --no-trap15):\n" +
+				"  Set task number in D0.W and execute 'trap #15':\n" +
+				"    D0=0  : print D1.W bytes starting at (A1)\n" +
+				"    D0=1  : print NUL-terminated string at (A1)\n" +
+				"    D0=3  : print signed 32-bit decimal in D1.L\n" +
+				"    D0=6  : print single ASCII character in D1.B\n" +
+				"    D0=9  : halt VM cleanly\n" +
+				"    D0=13 : print D1.W bytes at (A1) + newline\n" +
+				"    D0=14 : print NUL-terminated string at (A1) + newline\n")
+		case "q", "quit", "exit":
+			writeOut("q | quit | exit\n" +
+				"  Exit the run68 monitor.\n")
+		case "help", "?":
+			printHelpSummary()
+		default:
+			writeOut("no detailed help for '" + rawTopic + "' (type 'help' for command list)\n")
+	}
+}
