@@ -39,7 +39,7 @@ extend class Assembler
 			ret new([]uint16), error("TRAP vector must be immediate (e.g., TRAP #3)")
 		}
 
-		val, err = self.parseConstant(src.raw)
+		val, err = self.parseImmediate(src.raw)
 		if err != nil
 		{
 			ret new([]uint16), error("invalid TRAP vector: " + format("{}", err))

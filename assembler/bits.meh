@@ -76,7 +76,7 @@ extend class Assembler
 
 			if operandIsImmediate(src)
 			{
-				count, cerr = self.parseConstant(src.raw)
+				count, cerr = self.parseImmediate(src.raw)
 				if cerr != nil
 				{
 					ret new([]uint16), cerr
@@ -122,7 +122,7 @@ extend class Assembler
 
 		if operandIsImmediate(src)
 		{
-			val, err = self.parseConstant(src.raw)
+			val, err = self.parseImmediate(src.raw)
 			if err != nil
 			{
 				ret new([]uint16), err

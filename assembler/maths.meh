@@ -10,7 +10,7 @@ extend class Assembler
 		{
 			ret false
 		}
-		val, err = self.parseConstant(src.raw)
+		val, err = self.parseImmediate(src.raw)
 		ret err == nil and val >= 1 and val <= 8
 	}
 
@@ -76,7 +76,7 @@ extend class Assembler
 		if self.isQuickImmediate(src) and (mn.value == "add" or mn.value == "sub" or mn.value == "addq" or mn.value == "subq")
 		{
 			opword = opq
-			val, verr = self.parseConstant(src.raw)
+			val, verr = self.parseImmediate(src.raw)
 			if verr != nil
 			{
 				ret new([]uint16), verr

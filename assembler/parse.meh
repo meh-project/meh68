@@ -66,49 +66,6 @@ fn isIdentChar(c:byte) bool
 		(c >= byte(65) and c <= byte(90)) or c == byte(95)
 }
 
-fn isExprChar(c:byte) bool
-{
-	ret m68k.IsHexDigit(c) or c == byte(120) or c == byte(88) or c == byte(36) or c == byte(37) or
-		c == byte(45) or c == byte(92)
-}
-
-fn isLabelChar(c:byte) bool
-{
-	ret isIdentChar(c) or c == byte(36) or c == byte(37) or c == byte(45)
-}
-
-fn allExprChars(s:string) bool
-{
-	if len(s) == 0
-	{
-		ret false
-	}
-	for i = 0; i < len(s); i += 1
-	{
-		if !isExprChar(s[i])
-		{
-			ret false
-		}
-	}
-	ret true
-}
-
-fn allLabelChars(s:string) bool
-{
-	if len(s) == 0
-	{
-		ret false
-	}
-	for i = 0; i < len(s); i += 1
-	{
-		if !isLabelChar(s[i])
-		{
-			ret false
-		}
-	}
-	ret true
-}
-
 fn isDataReg(low:string) bool
 {
 	ret len(low) == 2 and low[0] == byte(100) and low[1] >= byte(48) and low[1] <= byte(55)
@@ -373,13 +330,15 @@ extend class Assembler
 			parts = strings.Split(s[1:len(s) - 1], ",")
 			if len(parts) == 2 and isAddrReg(strings.ToLower(strings.Trim(parts[1])))
 			{
-				disp, err = self.parseConstant(strings.Trim(parts[0]))
+				dispStr = strings.Trim(parts[0])
+				disp, err = self.parseConstant(dispStr)
 				if err != nil { ret newOperand(s), false, err }
-				if disp < -32768 or disp > 32767 { ret newOperand(s), false, error("address displacement out of range") }
+				if !hasIdentifier(dispStr) and (disp < -32768 or disp > 32767) { ret newOperand(s), false, error("address displacement out of range") }
 				op = newOperand(s)
 				op.mode = m68k.ModeAddrDisp
 				op.reg = uint16(regNum(strings.ToLower(strings.Trim(parts[1]))))
 				op.extensionWords = [uint16(disp)]
+				if hasIdentifier(dispStr) { op.label = dispStr }
 				ret op, true, nil
 			}
 		}
@@ -426,19 +385,20 @@ extend class Assembler
 		oi = strings.IndexByte(s, byte(40))
 		if oi > 0 and strings.HasSuffix(s, ")") and isAddrReg(low[oi + 1:len(low) - 1])
 		{
-			dispStr = s[:oi]
-			if allExprChars(dispStr)
+			dispStr = strings.Trim(s[:oi])
+			if dispStr != ""
 			{
 				disp, err = self.parseConstant(dispStr)
 				if err != nil
 				{
 					ret newOperand(s), false, err
 				}
-				if disp < -32768 or disp > 32767 { ret newOperand(s), false, error("address displacement out of range") }
+				if !hasIdentifier(dispStr) and (disp < -32768 or disp > 32767) { ret newOperand(s), false, error("address displacement out of range") }
 				op = newOperand(s)
 				op.mode = m68k.ModeAddrDisp
 				op.reg = uint16(regNum(low[oi + 1:len(low) - 1]))
 				op.extensionWords = [uint16(disp)]
+				if hasIdentifier(dispStr) { op.label = dispStr }
 				ret op, true, nil
 			}
 		}
@@ -463,8 +423,8 @@ extend class Assembler
 		oi = strings.IndexByte(s, byte(40))
 		if oi > 0 and strings.HasSuffix(s, ")") and low[oi + 1:len(low) - 1] == "pc"
 		{
-			x = s[:oi]
-			if allLabelChars(x)
+			x = strings.Trim(s[:oi])
+			if x != ""
 			{
 				op, err = self.pcRelativeOperand(s, x)
 				ret op, true, err
@@ -479,22 +439,15 @@ extend class Assembler
 		op = newOperand(raw)
 		op.mode = m68k.ModeOther
 		op.reg = m68k.ModePCRelative
-		if isBareLabel(inner)
+		if hasIdentifier(inner)
 		{
-			op.label = strings.ToLower(inner)
+			op.label = strings.Trim(inner)
 			ret op, nil
 		}
 		val, err = self.parseConstant(inner)
-		if err == nil
-		{
-			if val < -32768 or val > 32767 { ret op, error("PC displacement out of range") }
-			op.extensionWords = [uint16(val)]
-		}
-		else
-		{
-			if !isBareLabel(inner) { ret op, err }
-			op.label = strings.ToLower(inner)
-		}
+		if err != nil { ret op, err }
+		if val < -32768 or val > 32767 { ret op, error("PC displacement out of range") }
+		op.extensionWords = [uint16(val)]
 		ret op, nil
 	}
 
@@ -505,15 +458,30 @@ extend class Assembler
 			(strings.HasSuffix(low, ").w") or strings.HasSuffix(low, ").l"))
 		{
 			sz = low[len(low) - 1]
-			inner = s[1:len(s) - 3]
+			inner = strings.Trim(s[1:len(s) - 3])
+			op = newOperand(s)
+			op.mode = m68k.ModeOther
+			if hasIdentifier(inner)
+			{
+				op.label = inner
+				if sz == byte(119)
+				{
+					op.reg = m68k.RegAbsShort
+					op.extensionWords = [uint16(0)]
+				}
+				else
+				{
+					op.reg = m68k.RegAbsLong
+					op.extensionWords = [uint16(0), uint16(0)]
+				}
+				ret op, true, nil
+			}
 			val, err = self.parseConstant(inner)
 			if err != nil
 			{
 				ret newOperand(s), false, err
 			}
 			if !fitsValue(val, m68k.Size.Long) or (sz == byte(119) and !fitsValue(val, m68k.Size.Word)) { ret newOperand(s), false, error("absolute address out of range") }
-			op = newOperand(s)
-			op.mode = m68k.ModeOther
 			if sz == byte(119)
 			{
 				op.reg = m68k.RegAbsShort
@@ -612,16 +580,24 @@ extend class Assembler
 		op.reg = uint16(an)
 
 		disp:int64 = 0
+		prefix = strings.Trim(prefix)
 		if prefix != ""
 		{
-			disp, err = self.parseConstant(prefix)
-			if err != nil
+			if hasIdentifier(prefix)
 			{
-				ret op, err
+				op.label = prefix
 			}
-			if disp < -128 or disp > 127
+			else
 			{
-				ret op, error(format("index displacement out of 8-bit range: {}", disp))
+				disp, err = self.parseConstant(prefix)
+				if err != nil
+				{
+					ret op, err
+				}
+				if disp < -128 or disp > 127
+				{
+					ret op, error(format("index displacement out of 8-bit range: {}", disp))
+				}
 			}
 		}
 
@@ -645,7 +621,8 @@ extend class Assembler
 		op.mode = m68k.ModeOther
 		op.reg = m68k.RegPCIndex
 
-		if isBareLabel(prefix) { op.label = strings.ToLower(prefix); prefix = "" }
+		prefix = strings.Trim(prefix)
+		if prefix != "" and hasIdentifier(prefix) { op.label = prefix; prefix = "" }
 		disp:int64 = 0
 		if prefix != ""
 		{
@@ -672,104 +649,6 @@ extend class Assembler
 		}
 		op.extensionWords = [uint16(ext)]
 		ret op, nil
-	}
-
-	fn parseConstant(s:string) int64, error
-	{
-		ret self.constantValue(s, 0)
-	}
-
-	fn constantValue(s:string, depth:int64) int64, error
-	{
-		if depth > 64 { ret 0, error("cyclic or excessively deep EQU reference") }
-		s = strings.Trim(strings.TrimPrefix(strings.Trim(s), "#"))
-
-		if len(s) >= 3 and s[0] == byte(39) and s[len(s) - 1] == byte(39)
-		{
-			content = s[1:len(s) - 1]
-			if content == ""
-			{
-				ret 0, error("empty character literal")
-			}
-			if content[0] == byte(92)
-			{
-				match content
-				{
-					case "\\n": ret 10, nil
-					case "\\r": ret 13, nil
-					case "\\t": ret 9, nil
-					case "\\'": ret 39, nil
-					case "\\\"": ret 34, nil
-					case "\\\\": ret 92, nil
-				}
-				if len(content) >= 3 and (content[1] == byte(120) or content[1] == byte(88))
-				{
-					v, ok = parseRadix(content[2:], 16)
-					if ok and v <= 255
-					{
-						ret v, nil
-					}
-				}
-				if len(content) >= 2
-				{
-					octal = content[1:]
-					if len(octal) > 3
-					{
-						ret 0, error("octal character escape is too long")
-					}
-					v, ok = parseRadix(octal, 8)
-					if ok and v <= 255
-					{
-						ret v, nil
-					}
-				}
-				ret 0, error("invalid character escape")
-			}
-			if len(content) != 1 { ret 0, error("character literal must contain one character") }
-			ret int64(content[0]), nil
-		}
-
-		key = strings.ToLower(s)
-		expr, equOK = self.equates[key]
-		if equOK { ret self.constantValue(expr, depth + 1) }
-		labelValue, labelOK = self.labels[key]
-		if labelOK { ret labelValue, nil }
-		sym, symOK = self.symbols[key]
-		if symOK
-		{
-			ret sym, nil
-		}
-
-		base:int64 = 10
-		body = s
-		sign:int64 = 1
-		if strings.HasPrefix(body, "-")
-		{
-			sign = -1
-			body = body[1:]
-		}
-		if strings.HasPrefix(body, "$")
-		{
-			body = body[1:]
-			base = 16
-		}
-		else if strings.HasPrefix(strings.ToLower(body), "0x")
-		{
-			body = body[2:]
-			base = 16
-		}
-		else if strings.HasPrefix(body, "%")
-		{
-			body = body[1:]
-			base = 2
-		}
-
-		val, ok = parseRadix(body, base)
-		if !ok
-		{
-			ret 0, error("invalid number format: " + s)
-		}
-		ret sign * val, nil
 	}
 }
 

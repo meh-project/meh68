@@ -132,7 +132,7 @@ extend class Assembler
 				valid = operandIsImmediate(a) and b.mode == m68k.ModeData
 				if valid
 				{
-					val, err = self.parseConstant(a.raw)
+					val, err = self.parseImmediate(a.raw)
 					valid = err == nil and val >= -128 and val <= 127
 				}
 			}
@@ -148,7 +148,7 @@ extend class Assembler
 				valid = operandIsImmediate(a) and (dataAlterable(b) or b.mode == m68k.ModeAddr) and (mn.size != m68k.Size.Byte or b.mode != m68k.ModeAddr)
 				if valid
 				{
-					val, err = self.parseConstant(a.raw)
+					val, err = self.parseImmediate(a.raw)
 					valid = err == nil and val >= 1 and val <= 8
 				}
 			}
@@ -224,7 +224,7 @@ extend class Assembler
 		}
 		if operandIsImmediate(a)
 		{
-			val, err = self.parseConstant(a.raw)
+			val, err = self.parseImmediate(a.raw)
 			if err != nil { ret err }
 			if !fitsValue(val, size) { ret error("status immediate out of range") }
 		}

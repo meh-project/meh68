@@ -32,7 +32,7 @@ extend class Assembler
 
 		if dst.mode == m68k.ModeData and operandIsImmediate(src)
 		{
-			val, err = self.parseConstant(src.raw)
+			val, err = self.parseImmediate(src.raw)
 			if err != nil
 			{
 				ret false
@@ -53,7 +53,7 @@ extend class Assembler
 
 		if self.canBeMoveq(mn, src, dst)
 		{
-			val, verr = self.parseConstant(src.raw)
+			val, verr = self.parseImmediate(src.raw)
 			if verr != nil
 			{
 				ret new([]uint16), verr

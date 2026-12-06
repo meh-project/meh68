@@ -390,14 +390,33 @@ fn testParserAndSizingRegressions(t:test.Tester)
 	t.equalStr(hexString(code), "303a00024e7160f8", "non-zero base and forward/backward labels")
 }
 
+fn checkPadded(t:test.Tester, src:string, totalLen:int64, headHex:string, tailHex:string)
+{
+	code, err = assembler.Assemble(src, 0)
+	if err != nil { t.fail(format("{}: unexpected error: {}", src, err)); ret }
+	t.equal(int64(len(code)), totalLen, src + " length")
+	if len(code) != totalLen { ret }
+	headBytes = len(headHex) / 2
+	tailBytes = len(tailHex) / 2
+	if headBytes > 0 { t.equalStr(hexString(code[:headBytes]), headHex, src + " head") }
+	if tailBytes > 0 { t.equalStr(hexString(code[len(code) - tailBytes:]), tailHex, src + " tail") }
+}
+
+fn checkBase(t:test.Tester, label:string, src:string, base:int64, wantHex:string)
+{
+	code, err = assembler.Assemble(src, base)
+	if err != nil { t.fail(format("{}: unexpected error: {}", label, err)); ret }
+	t.equalStr(hexString(code), wantHex, label)
+}
+
 fn testBranchBoundaries(t:test.Tester)
 {
-	check(t, "bra.s target\norg 129\ntarget:", "607f")
-	check(t, "target: nop\norg 126\nbra.s target", "4e716080")
-	check(t, "bra.w target\norg 32769\ntarget:", "60007fff")
-	check(t, "target: nop\norg 32766\nbra.w target", "4e7160008000")
-	check(t, "dbra d7,target\norg 32769\ntarget:", "51cf7fff")
-	check(t, "target: nop\norg 32766\ndbra d0,target", "4e7151c88000")
+	checkPadded(t, "bra.s target\norg 129\ntarget:", 129, "607f", "")
+	checkPadded(t, "target: nop\norg 126\nbra.s target", 128, "4e71", "6080")
+	checkPadded(t, "bra.w target\norg 32769\ntarget:", 32769, "60007fff", "")
+	checkPadded(t, "target: nop\norg 32766\nbra.w target", 32770, "4e71", "60008000")
+	checkPadded(t, "dbra d7,target\norg 32769\ntarget:", 32769, "51cf7fff", "")
+	checkPadded(t, "target: nop\norg 32766\ndbra d0,target", 32770, "4e71", "51c88000")
 	for src = ["bra.s target\norg 130\ntarget:", "org 1\ntarget:\norg 128\nbra.s target", "bra.w target\norg 32770\ntarget:", "org 1\ntarget:\norg 32768\nbra.w target", "dbra d0,target\norg 32770\ntarget:", "org 1\ntarget:\norg 32768\ndbra d0,target"]
 	{
 		reject(t, src)
@@ -438,6 +457,40 @@ fn testDirectiveNumericLimits(t:test.Tester)
 	check(t, "dc.w -32768,65535", "8000ffff")
 	check(t, "dc.l -2147483648,4294967295", "80000000ffffffff")
 	for src = ["dc.b -129", "dc.b 256", "dc.w -32769", "dc.w 65536", "dc.l -2147483649", "dc.l 4294967296"]
+	{
+		reject(t, src)
+	}
+}
+
+fn testTwoPassLayoutAndExpressions(t:test.Tester)
+{
+	checkBase(t, "ForwardEquInInstruction", "move.w #VAL,d0\nmove.w OFF(a0),d1\nVAL equ $1234\nOFF .equ 8", 0x1000, "303c123432280008")
+	checkBase(t, "ColonEquForm", "VAL: equ $1234\nOFF: .equ 8\nmove.w #VAL,d0\nmove.w OFF(a0),d1", 0x1000, "303c123432280008")
+	checkBase(t, "EquReferencingLabelsAndImmLabel", "start:\nmove.l #end,d0\nmove.w #SIZE,d1\nend:\nSIZE equ end-start", 0x1000, "203c0000100a323c000a")
+	checkBase(t, "BareEquAbsoluteAddress", "IO_SHORT equ $100\nIO_LONG equ $20000\nmove.w IO_SHORT,d0\nmove.w IO_LONG,d1", 0x1000, "30380100323900020000")
+	checkBase(t, "ParenLabelAbsShortAndLong", "move.w (target).w,d0\nmove.w (target).l,d1\ntarget: nop", 0x1000, "3038100a32390000100a4e71")
+	checkBase(t, "UnaryNegSymbolAndExprPCRel", "FOO equ 4\nmove.w #-FOO,d0\nmove.w -FOO(a0),d1\nlea target+2(pc),a1\ntarget: nop\nnop", 0x1000, "303cfffc3228fffc43fa00044e714e71")
+	checkBase(t, "BranchToLabelNamedEqu", "bra equ\nnop\nequ: rts", 0x1000, "60024e714e75")
+	checkBase(t, "OrgAfterShrinkingForwardBranch", "bra target\nnop\norg $1004\ntarget: rts", 0x1000, "60024e714e75")
+	checkBase(t, "LeadingOrgAfterLabelPads", "start:\norg $1004\nnop", 0x1000, "000000004e71")
+
+	for src = [
+		"foo: nop\nfoo: nop",
+		"foo:\nfoo: nop",
+		"X equ 1\nX equ 2\nnop",
+		"foo: nop\nfoo equ 1",
+		"foo equ 1\nfoo: nop",
+		"123: nop",
+		"a+b: nop",
+		"lea far(pc,d0.w),a0\nds.b 140\nfar: nop",
+		"move.w ##10,d0",
+		"org #$1000\nnop",
+		"move.w #$-10,d0",
+		"move.w #+-10,d0",
+		"move.w #$10000,sr",
+		"move.w #$10000,ccr",
+		"org $1000\nnop\norg $0FFE\nnop"
+	]
 	{
 		reject(t, src)
 	}

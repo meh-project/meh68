@@ -65,19 +65,24 @@ counts, addressing combinations and unrepresentable numeric fields are rejected.
   absolute long addressing. `label(pc)` and `label(pc,Xn.w/l)` explicitly request
   PC-relative addressing. Forward/backward labels and non-zero library base
   addresses settle through sizing passes.
-- `name equ constant` defines a constant or alias, including forward aliases.
-  EQU can refer to labels. Duplicate definitions, undefined references, cycles
-  and unstable sizing are errors. General arithmetic expressions are not part
-  of this dialect.
+- `name equ expr` (as well as `.equ` and `name: equ expr`) defines a constant
+  or alias, including forward aliases and label references. Constant and symbol
+  expressions support unary and binary `+`/`-` (e.g. `SIZE equ end-start`,
+  `-FOO(a0)`, `target+2(pc)`, `(target).w`/`.l`, and bare `EQU` absolute
+  addresses). Duplicate definitions, undefined references, cycles and unstable
+  sizing are errors.
 - Directives are `org`/`.org`, `dc.b/w/l`, `ds.b/w/l` and `even`/`.even`.
   Data directives also accept a leading dot. Quoted data contributes its raw
   bytes, including commas, colons and semicolons. Each `dc.b` directive pads an
   odd byte count with zero; `ds.b` reserves exactly its count. `even` pads an
   odd logical address. Reserve counts must be non-negative and fit the output
   address range.
-- `org` changes the logical address without inserting a file gap. Flat output
-  contains no load-address metadata. The library's `Assemble` base address
-  provides the initial logical address; the CLI starts at zero.
+- A leading `org` sets the starting logical address without padding. A
+  mid-program forward `org` zero-pads the gap so flat binary offsets stay
+  aligned with logical addresses (matching `vasmm68k_mot -Fbin`); backwards
+  `org` is rejected. Flat output contains no load-address metadata. The
+  library's `Assemble` base address provides the initial logical address; the
+  CLI starts at zero.
 - `;` begins a comment outside quotes; a line whose first non-space character
   is `*` is a comment.
 

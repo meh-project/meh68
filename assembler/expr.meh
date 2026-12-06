@@ -1,0 +1,292 @@
+@mod assembler
+@inc strings
+@inc m68k
+
+class ExprParser
+{
+	asm:Assembler
+	src:string
+	pos:int64
+	depth:int64
+
+	fn skipSpaces()
+	{
+		for self.pos < len(self.src) and (self.src[self.pos] == byte(32) or self.src[self.pos] == byte(9))
+		{
+			self.pos += 1
+		}
+	}
+
+	fn parseAddSub() int64, error
+	{
+		val, err = self.parseUnary()
+		if err != nil { ret 0, err }
+		for
+		{
+			self.skipSpaces()
+			if self.pos >= len(self.src) { break }
+			op = self.src[self.pos]
+			if op != byte(43) and op != byte(45) { break }
+			self.pos += 1
+			rhs, rerr = self.parseUnary()
+			if rerr != nil { ret 0, rerr }
+			if op == byte(43) { val += rhs }
+			else { val -= rhs }
+		}
+		ret val, nil
+	}
+
+	fn parseUnary() int64, error
+	{
+		self.skipSpaces()
+		if self.pos >= len(self.src)
+		{
+			ret 0, error("unexpected end of expression: " + self.src)
+		}
+		neg = false
+		if self.src[self.pos] == byte(45)
+		{
+			neg = true
+			self.pos += 1
+		}
+		else if self.src[self.pos] == byte(43)
+		{
+			self.pos += 1
+		}
+		self.skipSpaces()
+		if self.pos < len(self.src) and (self.src[self.pos] == byte(43) or self.src[self.pos] == byte(45))
+		{
+			ret 0, error("invalid number format: " + self.src)
+		}
+		val, err = self.parseAtom()
+		if err != nil { ret 0, err }
+		if neg { ret -val, nil }
+		ret val, nil
+	}
+
+	fn parseCharLiteral() int64, error
+	{
+		// Opening single quote already verified at self.pos.
+		self.pos += 1
+		start = self.pos
+		for self.pos < len(self.src)
+		{
+			c = self.src[self.pos]
+			if c == byte(92) and self.pos + 1 < len(self.src)
+			{
+				self.pos += 2
+				continue
+			}
+			if c == byte(39)
+			{
+				content = self.src[start:self.pos]
+				self.pos += 1
+				if content == ""
+				{
+					ret 0, error("empty character literal")
+				}
+				if content[0] == byte(92)
+				{
+					match content
+					{
+						case "\\n": ret 10, nil
+						case "\\r": ret 13, nil
+						case "\\t": ret 9, nil
+						case "\\'": ret 39, nil
+						case "\\\"": ret 34, nil
+						case "\\\\": ret 92, nil
+					}
+					if len(content) >= 3 and (content[1] == byte(120) or content[1] == byte(88))
+					{
+						v, ok = parseRadix(content[2:], 16)
+						if ok and v <= 255 { ret v, nil }
+					}
+					if len(content) >= 2
+					{
+						octal = content[1:]
+						if len(octal) > 3 { ret 0, error("octal character escape is too long") }
+						v, ok = parseRadix(octal, 8)
+						if ok and v <= 255 { ret v, nil }
+					}
+					ret 0, error("invalid character escape")
+				}
+				if len(content) != 1 { ret 0, error("character literal must contain one character") }
+				ret int64(content[0]), nil
+			}
+			self.pos += 1
+		}
+		ret 0, error("unterminated character literal")
+	}
+
+	fn parseAtom() int64, error
+	{
+		self.skipSpaces()
+		if self.pos >= len(self.src)
+		{
+			ret 0, error("unexpected end of expression: " + self.src)
+		}
+		ch = self.src[self.pos]
+
+		if ch == byte(39)
+		{
+			ret self.parseCharLiteral()
+		}
+
+		if ch == byte(36)
+		{
+			self.pos += 1
+			start = self.pos
+			for self.pos < len(self.src) and m68k.IsHexDigit(self.src[self.pos])
+			{
+				self.pos += 1
+			}
+			if self.pos == start { ret 0, error("invalid hex number: " + self.src) }
+			v, ok = parseRadix(self.src[start:self.pos], 16)
+			if !ok { ret 0, error("invalid hex number: " + self.src) }
+			ret v, nil
+		}
+
+		if ch == byte(37)
+		{
+			self.pos += 1
+			start = self.pos
+			for self.pos < len(self.src) and (self.src[self.pos] == byte(48) or self.src[self.pos] == byte(49))
+			{
+				self.pos += 1
+			}
+			if self.pos == start { ret 0, error("invalid binary number: " + self.src) }
+			v, ok = parseRadix(self.src[start:self.pos], 2)
+			if !ok { ret 0, error("invalid binary number: " + self.src) }
+			ret v, nil
+		}
+
+		if strings.IsDigit(ch)
+		{
+			if ch == byte(48) and self.pos + 1 < len(self.src) and
+				(self.src[self.pos + 1] == byte(120) or self.src[self.pos + 1] == byte(88))
+			{
+				self.pos += 2
+				start = self.pos
+				for self.pos < len(self.src) and m68k.IsHexDigit(self.src[self.pos])
+				{
+					self.pos += 1
+				}
+				if self.pos == start { ret 0, error("invalid hex number: " + self.src) }
+				v, ok = parseRadix(self.src[start:self.pos], 16)
+				if !ok { ret 0, error("invalid hex number: " + self.src) }
+				ret v, nil
+			}
+			start = self.pos
+			for self.pos < len(self.src) and strings.IsDigit(self.src[self.pos])
+			{
+				self.pos += 1
+			}
+			v, ok = parseRadix(self.src[start:self.pos], 10)
+			if !ok { ret 0, error("invalid number format: " + self.src) }
+			ret v, nil
+		}
+
+		if (ch >= byte(97) and ch <= byte(122)) or (ch >= byte(65) and ch <= byte(90)) or ch == byte(95)
+		{
+			start = self.pos
+			for self.pos < len(self.src) and isIdentChar(self.src[self.pos])
+			{
+				self.pos += 1
+			}
+			key = strings.ToLower(self.src[start:self.pos])
+			expr, equOK = self.asm.equates[key]
+			if equOK { ret self.asm.constantValue(expr, self.depth + 1) }
+			labelValue, labelOK = self.asm.labels[key]
+			if labelOK { ret labelValue, nil }
+			sym, symOK = self.asm.symbols[key]
+			if symOK { ret sym, nil }
+			ret 0, error("undefined symbol: " + self.src[start:self.pos])
+		}
+
+		ret 0, error("invalid constant expression: " + self.src)
+	}
+}
+
+fn hasIdentifier(s:string) bool
+{
+	i:int64 = 0
+	for i < len(s)
+	{
+		c = s[i]
+		if c == byte(39)
+		{
+			i += 1
+			for i < len(s)
+			{
+				if s[i] == byte(92) and i + 1 < len(s) { i += 2; continue }
+				if s[i] == byte(39) { i += 1; break }
+				i += 1
+			}
+			continue
+		}
+		if c == byte(36)
+		{
+			i += 1
+			for i < len(s) and m68k.IsHexDigit(s[i]) { i += 1 }
+			continue
+		}
+		if c == byte(37)
+		{
+			i += 1
+			for i < len(s) and (s[i] == byte(48) or s[i] == byte(49)) { i += 1 }
+			continue
+		}
+		if c == byte(48) and i + 1 < len(s) and (s[i + 1] == byte(120) or s[i + 1] == byte(88))
+		{
+			i += 2
+			for i < len(s) and m68k.IsHexDigit(s[i]) { i += 1 }
+			continue
+		}
+		if (c >= byte(97) and c <= byte(122)) or (c >= byte(65) and c <= byte(90)) or c == byte(95)
+		{
+			ret true
+		}
+		i += 1
+	}
+	ret false
+}
+
+extend class Assembler
+{
+	fn parseImmediate(s:string) int64, error
+	{
+		s = strings.Trim(s)
+		if !strings.HasPrefix(s, "#")
+		{
+			ret 0, error("expected immediate operand starting with '#': " + s)
+		}
+		ret self.parseConstant(s[1:])
+	}
+
+	fn parseConstant(s:string) int64, error
+	{
+		ret self.constantValue(s, 0)
+	}
+
+	fn constantValue(s:string, depth:int64) int64, error
+	{
+		if depth > 64 { ret 0, error("cyclic or excessively deep EQU reference") }
+		trimmed = strings.Trim(s)
+		if trimmed == "" { ret 0, error("empty constant expression") }
+
+		p = new ExprParser
+		p.asm = self
+		p.src = trimmed
+		p.pos = 0
+		p.depth = depth
+
+		val, err = p.parseAddSub()
+		if err != nil { ret 0, err }
+		p.skipSpaces()
+		if p.pos != len(p.src)
+		{
+			ret 0, error("invalid constant expression: " + s)
+		}
+		ret val, nil
+	}
+}

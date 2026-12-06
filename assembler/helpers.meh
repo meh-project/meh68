@@ -85,7 +85,7 @@ extend class Assembler
 					case m68k.ModeImmediate:
 					{
 						w = (int64(m68k.ModeOther) << 3) | int64(m68k.ModeImmediate)
-						val, err = self.parseConstant(op.raw)
+						val, err = self.parseImmediate(op.raw)
 						if err != nil
 						{
 							ret 0, new([]uint16), error("can't parse immediate value '" + op.raw + "': " + format("{}", err))

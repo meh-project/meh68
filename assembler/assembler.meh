@@ -84,15 +84,31 @@ extend class Assembler
 		self.baseAddress = baseAddress
 		src = strings.Replace(src, "\r\n", "\n")
 		lines = strings.Split(src, "\n")
-		// Declare labels before parsing constants so forward data/immediate references work.
+		// Declare labels and equates before parsing constants so forward references work.
 		for rawLine = lines
 		{
+			if strings.HasPrefix(strings.Trim(rawLine), "*") { continue }
 			line, lerr = cleanLine(rawLine)
-			if lerr != nil { continue }
+			if lerr != nil or line == "" { continue }
 			colon = strings.IndexByte(line, 58)
-			if colon > 0 and isBareLabel(strings.Trim(line[:colon])) { self.labels[strings.ToLower(strings.Trim(line[:colon]))] = baseAddress }
+			if colon > 0 and !strings.ContainsAny(strings.Trim(line[:colon]), " \t")
+			{
+				lbl = strings.Trim(line[:colon])
+				rest = strings.Trim(line[colon + 1:])
+				restFields = strings.Fields(rest)
+				if len(restFields) >= 2 and (strings.EqualFold(restFields[0], "equ") or strings.EqualFold(restFields[0], ".equ"))
+				{
+					if isBareLabel(lbl) { self.equates[strings.ToLower(lbl)] = strings.Join(restFields[1:], " ") }
+					continue
+				}
+				if isBareLabel(lbl) { self.labels[strings.ToLower(lbl)] = baseAddress }
+				line = rest
+			}
 			fields = strings.Fields(line)
-			if len(fields) >= 3 and strings.EqualFold(fields[1], "equ") { self.equates[strings.ToLower(fields[0])] = strings.Join(fields[2:], " ") }
+			if len(fields) >= 3 and (strings.EqualFold(fields[1], "equ") or strings.EqualFold(fields[1], ".equ"))
+			{
+				self.equates[strings.ToLower(fields[0])] = strings.Join(fields[2:], " ")
+			}
 		}
 		nodes, err = self.parseLines(lines)
 		if err != nil
@@ -125,11 +141,13 @@ extend class Assembler
 		out = new([]byte)
 		pc = baseAddress
 		self.outputPos = 0
+		hasContent = false
 
 		for n = nodes
 		{
 			if n.nodeType == NodeType.Label
 			{
+				hasContent = true
 				continue
 			}
 
@@ -141,10 +159,23 @@ extend class Assembler
 					addr, aerr = self.parseConstant(n.parts[1])
 					if aerr != nil { ret new([]byte), aerr }
 					if addr < 0 or addr > 4294967295 { ret new([]byte), error("origin out of range") }
+					if !hasContent
+					{
+						pc = addr
+						self.outputPos = 0
+						continue
+					}
+					if addr < pc { ret new([]byte), error("org address moves backwards") }
+					gap = addr - pc
+					for gi = 0; gi < gap; gi += 1
+					{
+						out.append(byte(0))
+					}
+					self.outputPos += gap
 					pc = addr
-					self.outputPos = pc - baseAddress
 					continue
 				}
+				hasContent = true
 				if dirName == "even"
 				{
 					if pc % 2 != 0
@@ -172,6 +203,7 @@ extend class Assembler
 			}
 			else
 			{
+				hasContent = true
 				words, err3 = self.generateInstructionCode(n, pc, true)
 				if err3 != nil
 				{
@@ -197,11 +229,13 @@ extend class Assembler
 	{
 		pc = self.baseAddress
 		changed = false
+		hasContent = false
 
 		for n = nodes
 		{
 			if n.nodeType == NodeType.Label
 			{
+				hasContent = true
 				addr, ok = self.labels[n.label]
 				if !ok or addr != pc
 				{
@@ -225,13 +259,28 @@ extend class Assembler
 						ret false, err
 					}
 					if addr < 0 or addr > 4294967295 { ret false, error("origin out of range") }
-					pc = addr
+					if !hasContent
+					{
+						pc = addr
+						continue
+					}
+					if addr >= pc
+					{
+						size = addr - pc
+					}
+					if oldSize != size
+					{
+						n.size = size
+						changed = true
+					}
+					pc += size
 					continue
 				}
 				if dirName == "equ"
 				{
 					continue
 				}
+				hasContent = true
 				dirSize, err2 = self.getDirectiveSize(n, pc)
 				if err2 != nil
 				{
@@ -241,6 +290,7 @@ extend class Assembler
 			}
 			else
 			{
+				hasContent = true
 				if m68k.IsBranchMnemonic(n.mnemonic.value)
 				{
 					verr = self.validateInstruction(n.mnemonic, n.operands)
@@ -279,13 +329,43 @@ extend class Assembler
 		for i = 0; i < len(operands); i += 1
 		{
 			op = operands[i]
+			if op.label != "" and op.mode == m68k.ModeAddrDisp
+			{
+				val, cerr = self.parseConstant(op.label)
+				if cerr != nil { ret new([]uint16), cerr }
+				if finalPass and (val < -32768 or val > 32767) { ret new([]uint16), error("address displacement out of range") }
+				operands[i].extensionWords = [uint16(val)]
+				continue
+			}
+			if op.label != "" and op.mode == m68k.ModeAddrIndex
+			{
+				val, cerr = self.parseConstant(op.label)
+				if cerr != nil { ret new([]uint16), cerr }
+				if finalPass and (val < -128 or val > 127) { ret new([]uint16), error("index displacement out of 8-bit range") }
+				operands[i].extensionWords = [uint16((int64(op.extensionWords[0]) & 0xFF00) | (val & 255))]
+				continue
+			}
+			if op.label != "" and op.mode == m68k.ModeOther and (op.reg == m68k.RegAbsShort or op.reg == m68k.RegAbsLong)
+			{
+				val, cerr = self.parseConstant(op.label)
+				if cerr != nil { ret new([]uint16), cerr }
+				if finalPass and (!fitsValue(val, m68k.Size.Long) or (op.reg == m68k.RegAbsShort and !fitsValue(val, m68k.Size.Word)))
+				{
+					ret new([]uint16), error("absolute address out of range")
+				}
+				if op.reg == m68k.RegAbsShort { operands[i].extensionWords = [uint16(val)] }
+				else { operands[i].extensionWords = [uint16(val >> 16), uint16(val)] }
+				continue
+			}
+
 			isBareLabel = op.mode == m68k.ModeOther and op.reg == RegLabel
 			isExplicitPCRel = op.mode == m68k.ModeOther and (op.reg == m68k.ModePCRelative or op.reg == m68k.RegPCIndex) and op.label != ""
 
 			if isBareLabel or isExplicitPCRel
 			{
 				if m68k.IsBranchMnemonic(n.mnemonic.value) { continue }
-				target, ok = self.labels[op.label]
+				target, isLabel = self.labels[op.label]
+				ok = isLabel
 				if !ok
 				{
 					target, constErr = self.parseConstant(op.label)
@@ -316,7 +396,7 @@ extend class Assembler
 				{
 					if op.reg == m68k.RegPCIndex
 					{
-						if finalPass and (offset < -128 or offset > 127) { ret new([]uint16), error("PC-index label displacement out of range") }
+						if finalPass and (offset < -128 or offset > 127) { ret new([]uint16), error("PC-index label displacement out of 8-bit range") }
 						operands[i].extensionWords = [uint16((int64(op.extensionWords[0]) & 0xFF00) | (offset & 255))]
 						continue
 					}
@@ -325,6 +405,21 @@ extend class Assembler
 						ret new([]uint16), error("pc-relative reference to '" + op.label + "' is out of range")
 					}
 					operands[i].extensionWords = [uint16(offset)]
+					continue
+				}
+
+				if !isLabel
+				{
+					if target >= m68k.BranchDispMin and target <= m68k.BranchDispMax
+					{
+						operands[i].reg = m68k.RegAbsShort
+						operands[i].extensionWords = [uint16(target)]
+					}
+					else
+					{
+						operands[i].reg = m68k.RegAbsLong
+						operands[i].extensionWords = [uint16(target >> 16), uint16(target)]
+					}
 					continue
 				}
 
@@ -347,7 +442,7 @@ extend class Assembler
 		for j = 0; j < len(operands); j += 1
 		{
 			if !operandIsImmediate(operands[j]) { continue }
-			val, ierr = self.parseConstant(operands[j].raw)
+			val, ierr = self.parseImmediate(operands[j].raw)
 			if ierr != nil { ret new([]uint16), ierr }
 			if !fitsValue(val, immSize) { ret new([]uint16), error("immediate out of range for instruction size") }
 			if (n.mnemonic.value == "btst" or n.mnemonic.value == "bchg" or n.mnemonic.value == "bclr" or n.mnemonic.value == "bset") and val < 0 { ret new([]uint16), error("bit number out of range") }
@@ -433,6 +528,22 @@ extend class Assembler
 				parsedLabel = strings.Trim(parts[0])
 				if !strings.ContainsAny(parsedLabel, " \t")
 				{
+					rest = strings.Trim(parts[1])
+					restFields = strings.Fields(rest)
+					if len(restFields) >= 2 and (strings.EqualFold(restFields[0], "equ") or strings.EqualFold(restFields[0], ".equ"))
+					{
+						expr = strings.Join(restFields[1:], " ")
+						_, err = self.parseConstant(expr)
+						if err != nil
+						{
+							ret new([]Node), error(format("line {}: invalid equ value for {}: {}", i + 1, parsedLabel, err))
+						}
+						key = strings.ToLower(parsedLabel)
+						if !isBareLabel(key) or definitions.contains(key) { ret new([]Node), error("invalid or duplicate symbol: " + key) }
+						definitions.add(key)
+						self.equates[key] = expr
+						continue
+					}
 					label = strings.ToLower(parsedLabel)
 					if !isBareLabel(label) or definitions.contains(label) { ret new([]Node), error("invalid or duplicate symbol: " + label) }
 					definitions.add(label)
@@ -441,7 +552,7 @@ extend class Assembler
 					n.label = label
 					n.parts = [label + ":"]
 					nodes.append(n)
-					line = strings.Trim(parts[1])
+					line = rest
 				}
 			}
 			if line == ""
@@ -463,13 +574,9 @@ extend class Assembler
 			}
 
 			opFields = strings.Fields(operandStr)
-			if len(opFields) > 0 and strings.EqualFold(opFields[0], "equ")
+			if len(opFields) >= 2 and (strings.EqualFold(opFields[0], "equ") or strings.EqualFold(opFields[0], ".equ"))
 			{
-				expr = ""
-				if len(opFields) > 1
-				{
-					expr = strings.Join(opFields[1:], " ")
-				}
+				expr = strings.Join(opFields[1:], " ")
 				_, err = self.parseConstant(expr)
 				if err != nil
 				{
