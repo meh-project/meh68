@@ -12,6 +12,8 @@ extend class CPU
 		}
 
 		instPC = self.pc
+		wasTracing = self.flag(SRTrace)
+		self.exceptionRaised = false
 		self.recordPC(instPC)
 		self.mem.clearWatchHit()
 
@@ -55,6 +57,11 @@ extend class CPU
 		{
 			self.haltWith(HaltReason.Returned, "program returned cleanly via RTS")
 			ret nil
+		}
+
+		if wasTracing and !self.halted and !self.exceptionRaised
+		{
+			self.raiseException(VecTrace, format("trace exception at ${:06x}", self.pc))
 		}
 
 		if !self.halted and self.mem.watchHit

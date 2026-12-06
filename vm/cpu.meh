@@ -65,6 +65,7 @@ class CPU
 	haltReason:HaltReason
 	haltMessage:string
 	steps:int64
+	exceptionRaised:bool
 	hostTrap15:bool
 	stdoutEnabled:bool
 	output:[]string
@@ -119,6 +120,7 @@ class CPU
 		self.haltReason = HaltReason.None
 		self.haltMessage = ""
 		self.steps = 0
+		self.exceptionRaised = false
 		self.traceHead = 0
 		self.traceCount = 0
 		self.mem.clearWatchHit()

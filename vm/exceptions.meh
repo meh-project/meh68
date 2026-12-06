@@ -11,6 +11,7 @@ extend class CPU
 
 	fn raiseException(vector:int64, faultMsg:string)
 	{
+		self.exceptionRaised = true
 		vecAddr = uint32(vector * 4)
 		handler, err = self.mem.read32(vecAddr)
 		if err != nil or handler == 0

@@ -90,6 +90,7 @@ extend class CPU
 		// LEA: 0100 An 111 <ea>
 		if (op & 0x01C0) == 0x01C0
 		{
+			if !isControlEA(mode, reg) { ret error(format("illegal LEA source EA (${:04x})", op)) }
 			an = int64((op >> 9) & 7)
 			ea, eerr = self.resolveEA(mode, reg, 4)
 			if eerr != nil { ret eerr }
@@ -100,6 +101,7 @@ extend class CPU
 		// CHK.W: 0100 Dn 110 <ea>
 		if (op & 0x01C0) == 0x0180
 		{
+			if mode == 1 { ret error(format("illegal CHK source EA (${:04x})", op)) }
 			dn = int64((op >> 9) & 7)
 			ea, eerr = self.resolveEA(mode, reg, 2)
 			if eerr != nil { ret eerr }
@@ -175,6 +177,7 @@ extend class CPU
 		// JSR (0100 1110 10 <ea>) / JMP (0100 1110 11 <ea>)
 		if (op & 0xFF80) == 0x4E80
 		{
+			if !isControlEA(mode, reg) { ret error(format("illegal JMP/JSR target EA (${:04x})", op)) }
 			ea, eerr = self.resolveEA(mode, reg, 4)
 			if eerr != nil { ret eerr }
 			if (op & 0x0040) == 0
@@ -199,6 +202,7 @@ extend class CPU
 		// PEA: 0100 1000 01 <ea>
 		if (op & 0xFFC0) == 0x4840
 		{
+			if !isControlEA(mode, reg) { ret error(format("illegal PEA source EA (${:04x})", op)) }
 			ea, eerr = self.resolveEA(mode, reg, 4)
 			if eerr != nil { ret eerr }
 			ret self.push32(ea.addr)
@@ -229,6 +233,7 @@ extend class CPU
 		// NBCD: 0100 1000 00 <ea>
 		if (op & 0xFFC0) == 0x4800
 		{
+			if !isDataAlterableEA(mode, reg) { ret error(format("illegal NBCD destination EA (${:04x})", op)) }
 			ea, eerr = self.resolveEA(mode, reg, 1)
 			if eerr != nil { ret eerr }
 			val, rerr = self.readEA(ea, 1)
@@ -240,6 +245,7 @@ extend class CPU
 		// TAS: 0100 1010 11 <ea>
 		if (op & 0xFFC0) == 0x4AC0
 		{
+			if !isDataAlterableEA(mode, reg) { ret error(format("illegal TAS destination EA (${:04x})", op)) }
 			ea, eerr = self.resolveEA(mode, reg, 1)
 			if eerr != nil { ret eerr }
 			val, rerr = self.readEA(ea, 1)
@@ -251,6 +257,7 @@ extend class CPU
 		// MOVE from SR (0100 0000 11 <ea>)
 		if (op & 0xFFC0) == 0x40C0
 		{
+			if !isDataAlterableEA(mode, reg) { ret error(format("illegal MOVE from SR destination EA (${:04x})", op)) }
 			ea, eerr = self.resolveEA(mode, reg, 2)
 			if eerr != nil { ret eerr }
 			ret self.writeEA(ea, 2, uint32(self.sr))
@@ -259,6 +266,7 @@ extend class CPU
 		// MOVE to CCR (0100 0100 11 <ea>)
 		if (op & 0xFFC0) == 0x44C0
 		{
+			if mode == 1 { ret error(format("illegal MOVE to CCR source EA (${:04x})", op)) }
 			ea, eerr = self.resolveEA(mode, reg, 2)
 			if eerr != nil { ret eerr }
 			val, rerr = self.readEA(ea, 2)
@@ -275,6 +283,7 @@ extend class CPU
 				self.raiseException(VecPrivilege, "privilege violation on MOVE to SR")
 				ret nil
 			}
+			if mode == 1 { ret error(format("illegal MOVE to SR source EA (${:04x})", op)) }
 			ea, eerr = self.resolveEA(mode, reg, 2)
 			if eerr != nil { ret eerr }
 			val, rerr = self.readEA(ea, 2)
@@ -287,6 +296,7 @@ extend class CPU
 		subOp = int64((op >> 8) & 0xF)
 		sizeBytes = decodeSizeBits(int64((op >> 6) & 3))
 		if sizeBytes == 0 { ret error(format("illegal group 4 opcode ${:04x}", op)) }
+		if !isDataAlterableEA(mode, reg) { ret error(format("illegal group 4 destination EA (${:04x})", op)) }
 		ea, eerr = self.resolveEA(mode, reg, sizeBytes)
 		if eerr != nil { ret eerr }
 
@@ -409,7 +419,10 @@ extend class CPU
 			else { self.a[bit - 8] = val }
 			addr = (addr + uint32(sizeBytes)) & 0xFFFFFFFF
 		}
-		if mode == 3 { self.a[reg] = addr }
+		if mode == 3 and (mask & (uint16(1) << uint16(8 + reg))) == 0
+		{
+			self.a[reg] = addr
+		}
 		ret nil
 	}
 
@@ -460,7 +473,8 @@ extend class CPU
 
 		if count == 0
 		{
-			self.setFlag(SRCarry, false)
+			if kind == 2 { self.setFlag(SRCarry, self.flag(SRExtend)) }
+			else { self.setFlag(SRCarry, false) }
 			self.setFlag(SROverflow, false)
 			self.setFlag(SRNegative, (v & sb) != 0)
 			self.setFlag(SRZero, v == 0)
@@ -560,6 +574,7 @@ extend class CPU
 			kind = int64((op >> 9) & 3)
 			mode = int64((op >> 3) & 7)
 			reg = int64(op & 7)
+			if !isMemoryAlterableEA(mode, reg) { ret error(format("illegal memory shift destination EA (${:04x})", op)) }
 			ea, eerr = self.resolveEA(mode, reg, 2)
 			if eerr != nil { ret eerr }
 			val, rerr = self.readEA(ea, 2)

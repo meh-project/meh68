@@ -9,6 +9,15 @@ extend class CPU
 		dstMode = int64((op >> 6) & 7)
 		dstReg = int64((op >> 9) & 7)
 
+		if sizeBytes == 1 and (srcMode == 1 or dstMode == 1)
+		{
+			ret error(format("illegal byte MOVE with address register (${:04x})", op))
+		}
+		if dstMode != 1 and !isDataAlterableEA(dstMode, dstReg)
+		{
+			ret error(format("illegal MOVE destination EA (${:04x})", op))
+		}
+
 		srcEA, serr = self.resolveEA(srcMode, srcReg, sizeBytes)
 		if serr != nil { ret serr }
 		val, rerr = self.readEA(srcEA, sizeBytes)
@@ -110,6 +119,10 @@ extend class CPU
 
 		mode = int64((op >> 3) & 7)
 		reg = int64(op & 7)
+		if !isDataAlterableEA(mode, reg)
+		{
+			ret error(format("illegal immediate destination EA (${:04x})", op))
+		}
 		ea, eerr = self.resolveEA(mode, reg, sizeBytes)
 		if eerr != nil { ret eerr }
 		dst, rerr = self.readEA(ea, sizeBytes)
@@ -167,6 +180,14 @@ extend class CPU
 	{
 		mode = int64((op >> 3) & 7)
 		reg = int64(op & 7)
+		if bitOp == 0
+		{
+			if mode == 1 { ret error(format("illegal BTST destination EA (${:04x})", op)) }
+		}
+		else if !isDataAlterableEA(mode, reg)
+		{
+			ret error(format("illegal bit-op destination EA (${:04x})", op))
+		}
 		sizeBytes:int64 = 1
 		bitMod:uint32 = 8
 		if mode == 0

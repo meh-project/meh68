@@ -5,9 +5,31 @@ struct EA
 	isReg:bool
 	isAddr:bool
 	isImm:bool
+	isPCRel:bool
 	reg:int64
 	addr:uint32
 	imm:uint32
+}
+
+fn isControlEA(mode:int64, reg:int64) bool
+{
+	if mode == 2 or mode == 5 or mode == 6 { ret true }
+	if mode == 7 and (reg == 0 or reg == 1 or reg == 2 or reg == 3) { ret true }
+	ret false
+}
+
+fn isDataAlterableEA(mode:int64, reg:int64) bool
+{
+	if mode == 0 or (mode >= 2 and mode <= 6) { ret true }
+	if mode == 7 and (reg == 0 or reg == 1) { ret true }
+	ret false
+}
+
+fn isMemoryAlterableEA(mode:int64, reg:int64) bool
+{
+	if mode >= 2 and mode <= 6 { ret true }
+	if mode == 7 and (reg == 0 or reg == 1) { ret true }
+	ret false
 }
 
 fn sizeMask(sizeBytes:int64) uint32
@@ -169,6 +191,7 @@ extend class CPU
 						w, err = self.fetch16()
 						if err != nil { ret ea, err }
 						disp = signExtend(uint32(w), 2)
+						ea.isPCRel = true
 						ea.addr = uint32(int64(extPC) + disp) & AddrMask
 						ret ea, nil
 					}
@@ -177,6 +200,7 @@ extend class CPU
 						extPC = self.pc
 						ext, err = self.fetch16()
 						if err != nil { ret ea, err }
+						ea.isPCRel = true
 						ea.addr = self.evalIndexExt(extPC, ext)
 						ret ea, nil
 					}
@@ -219,6 +243,7 @@ extend class CPU
 	fn writeEA(ea:EA, sizeBytes:int64, val:uint32) error
 	{
 		if ea.isImm { ret error("cannot write to immediate operand") }
+		if ea.isPCRel { ret error("cannot write to PC-relative operand") }
 		if ea.isReg
 		{
 			if ea.isAddr

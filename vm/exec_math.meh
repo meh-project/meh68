@@ -81,6 +81,10 @@ extend class CPU
 				ret nil
 			}
 			// Scc
+			if !isDataAlterableEA(mode, reg)
+			{
+				ret error(format("illegal Scc destination EA (${:04x})", op))
+			}
 			ea, eerr = self.resolveEA(mode, reg, 1)
 			if eerr != nil { ret eerr }
 			val:uint32 = 0
@@ -94,12 +98,17 @@ extend class CPU
 		if imm == 0 { imm = 8 }
 		isSub = (op & 0x0100) != 0
 
-		// Address register destination: always 32-bit, no flags affected.
+		// Address register destination: always 32-bit, no flags affected (byte size illegal on 68000).
 		if mode == 1
 		{
+			if sizeBytes == 1 { ret error(format("illegal byte ADDQ/SUBQ to address register (${:04x})", op)) }
 			if isSub { self.a[reg] = (self.a[reg] - imm) & 0xFFFFFFFF }
 			else { self.a[reg] = (self.a[reg] + imm) & 0xFFFFFFFF }
 			ret nil
+		}
+		if !isDataAlterableEA(mode, reg)
+		{
+			ret error(format("illegal ADDQ/SUBQ destination EA (${:04x})", op))
 		}
 
 		ea, eerr = self.resolveEA(mode, reg, sizeBytes)
