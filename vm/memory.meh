@@ -1,0 +1,347 @@
+@mod vm
+
+const AddrMask:uint32 = 0x00FFFFFF
+const DefaultRAMSize:int64 = 1048576
+const MaxRAMSize:int64 = 16777216
+const DefaultLoadAddr:uint32 = 0x00001000
+const SentinelReturnAddr:uint32 = 0x00FFFFFE
+
+enum WatchKind
+{
+	Read
+	Write
+	ReadWrite
+}
+
+class Watchpoint
+{
+	addr:uint32
+	kind:WatchKind
+}
+
+enum FakeKind
+{
+	Constant
+	Counter
+}
+
+class FakeEntry
+{
+	kind:FakeKind
+	value:uint32
+	step:uint32
+}
+
+class Memory
+{
+	ram:[]byte
+	allowUnaligned:bool
+	fakes:map[uint32]FakeEntry
+	amigaPreset:bool
+	amigaRaster:uint32
+	watchpoints:[]Watchpoint
+	watchHit:bool
+	watchHitAddr:uint32
+	watchHitWrite:bool
+
+	fn init(size:int64)
+	{
+		if size <= 0 { size = DefaultRAMSize }
+		if size > MaxRAMSize { size = MaxRAMSize }
+		self.ram = new([]byte)
+		for i = 0; i < size; i += 1
+		{
+			self.ram.append(byte(0))
+		}
+		self.fakes = new(map[uint32]FakeEntry)
+		self.watchpoints = new([]Watchpoint)
+		self.amigaRaster = 0x00100000
+	}
+
+	fn size() int64
+	{
+		ret len(self.ram)
+	}
+
+	fn setFake(addr:uint32, kind:FakeKind, value:uint32, step:uint32)
+	{
+		e = new FakeEntry
+		e.kind = kind
+		e.value = value
+		e.step = step
+		self.fakes[addr & AddrMask] = e
+	}
+
+	fn removeFake(addr:uint32) bool
+	{
+		key = addr & AddrMask
+		_, ok = self.fakes[key]
+		if ok { delete(self.fakes, key) }
+		ret ok
+	}
+
+	fn addWatch(addr:uint32, kind:WatchKind)
+	{
+		a = addr & AddrMask
+		for w = self.watchpoints
+		{
+			if w.addr == a
+			{
+				w.kind = kind
+				ret
+			}
+		}
+		w = new Watchpoint
+		w.addr = a
+		w.kind = kind
+		self.watchpoints.append(w)
+	}
+
+	fn removeWatch(addr:uint32) bool
+	{
+		a = addr & AddrMask
+		next = new([]Watchpoint)
+		removed = false
+		for w = self.watchpoints
+		{
+			if w.addr == a { removed = true }
+			else { next.append(w) }
+		}
+		self.watchpoints = next
+		ret removed
+	}
+
+	fn checkWatch(addr:uint32, width:int64, isWrite:bool)
+	{
+		if len(self.watchpoints) == 0 { ret }
+		a = addr & AddrMask
+		for w = self.watchpoints
+		{
+			if w.addr >= a and w.addr < a + uint32(width)
+			{
+				matched = false
+				if isWrite and (w.kind == WatchKind.Write or w.kind == WatchKind.ReadWrite) { matched = true }
+				if !isWrite and (w.kind == WatchKind.Read or w.kind == WatchKind.ReadWrite) { matched = true }
+				if matched
+				{
+					self.watchHit = true
+					self.watchHitAddr = w.addr
+					self.watchHitWrite = isWrite
+				}
+			}
+		}
+	}
+
+	fn clearWatchHit()
+	{
+		self.watchHit = false
+		self.watchHitAddr = 0
+		self.watchHitWrite = false
+	}
+
+	fn readFake(addr:uint32, width:int64) uint32, bool
+	{
+		a = addr & AddrMask
+		entry, ok = self.fakes[a]
+		if ok
+		{
+			v = entry.value
+			if entry.kind == FakeKind.Counter
+			{
+				entry.value += entry.step
+			}
+			ret v, true
+		}
+		if self.amigaPreset
+		{
+			// CIA-A PRA ($BFE001): mouse/joystick fire buttons released (active-low bits 6 & 7 high)
+			if a == 0xBFE001 { ret 0xFF, true }
+			// Amiga custom chip registers ($DFF000-$DFF1FF)
+			if a >= 0xDFF000 and a <= 0xDFF1FF
+			{
+				reg = a - 0xDFF000
+				if reg == 0x004 or reg == 0x006
+				{
+					// VPOSR / VHPOSR advancing raster beam counter
+					self.amigaRaster = (self.amigaRaster + 0x0100) & 0x001FFFFF
+					if reg == 0x004
+					{
+						if width == 4 { ret self.amigaRaster, true }
+						ret (self.amigaRaster >> 16) & 0xFFFF, true
+					}
+					ret self.amigaRaster & 0xFFFF, true
+				}
+				if reg == 0x002 { ret 0x0000, true } // DMACONR (blitter idle)
+				if reg == 0x016 { ret 0xFF00, true } // POTGOR (right mouse button released)
+				ret 0, true
+			}
+		}
+		ret 0, false
+	}
+
+	fn writeFake(addr:uint32, val:uint32) bool
+	{
+		a = addr & AddrMask
+		entry, ok = self.fakes[a]
+		if ok
+		{
+			entry.value = val
+			ret true
+		}
+		if self.amigaPreset
+		{
+			if a == 0xBFE001 or (a >= 0xDFF000 and a <= 0xDFF1FF)
+			{
+				ret true
+			}
+		}
+		ret false
+	}
+
+	fn read8(addr:uint32) uint8, error
+	{
+		a = addr & AddrMask
+		self.checkWatch(a, 1, false)
+		fv, fok = self.readFake(a, 1)
+		if fok { ret uint8(fv & 0xFF), nil }
+		if int64(a) >= len(self.ram)
+		{
+			ret 0, error(format("bus error reading byte at ${:06x}", a))
+		}
+		ret uint8(self.ram[a]), nil
+	}
+
+	fn read16(addr:uint32) uint16, error
+	{
+		a = addr & AddrMask
+		if !self.allowUnaligned and (a & 1) != 0
+		{
+			ret 0, error(format("address error reading word at odd address ${:06x}", a))
+		}
+		self.checkWatch(a, 2, false)
+		fv, fok = self.readFake(a, 2)
+		if fok { ret uint16(fv & 0xFFFF), nil }
+		if int64(a) + 1 >= len(self.ram)
+		{
+			ret 0, error(format("bus error reading word at ${:06x}", a))
+		}
+		hi = uint16(self.ram[a])
+		lo = uint16(self.ram[a + 1])
+		ret (hi << 8) | lo, nil
+	}
+
+	fn read32(addr:uint32) uint32, error
+	{
+		a = addr & AddrMask
+		if !self.allowUnaligned and (a & 1) != 0
+		{
+			ret 0, error(format("address error reading long at odd address ${:06x}", a))
+		}
+		self.checkWatch(a, 4, false)
+		fv, fok = self.readFake(a, 4)
+		if fok { ret fv, nil }
+		if int64(a) + 3 >= len(self.ram)
+		{
+			ret 0, error(format("bus error reading long at ${:06x}", a))
+		}
+		b0 = uint32(self.ram[a])
+		b1 = uint32(self.ram[a + 1])
+		b2 = uint32(self.ram[a + 2])
+		b3 = uint32(self.ram[a + 3])
+		ret (b0 << 24) | (b1 << 16) | (b2 << 8) | b3, nil
+	}
+
+	fn write8(addr:uint32, val:uint8) error
+	{
+		a = addr & AddrMask
+		self.checkWatch(a, 1, true)
+		if self.writeFake(a, uint32(val)) { ret nil }
+		if int64(a) >= len(self.ram)
+		{
+			ret error(format("bus error writing byte at ${:06x}", a))
+		}
+		self.ram[a] = byte(val)
+		ret nil
+	}
+
+	fn write16(addr:uint32, val:uint16) error
+	{
+		a = addr & AddrMask
+		if !self.allowUnaligned and (a & 1) != 0
+		{
+			ret error(format("address error writing word at odd address ${:06x}", a))
+		}
+		self.checkWatch(a, 2, true)
+		if self.writeFake(a, uint32(val)) { ret nil }
+		if int64(a) + 1 >= len(self.ram)
+		{
+			ret error(format("bus error writing word at ${:06x}", a))
+		}
+		self.ram[a] = byte((val >> 8) & 0xFF)
+		self.ram[a + 1] = byte(val & 0xFF)
+		ret nil
+	}
+
+	fn write32(addr:uint32, val:uint32) error
+	{
+		a = addr & AddrMask
+		if !self.allowUnaligned and (a & 1) != 0
+		{
+			ret error(format("address error writing long at odd address ${:06x}", a))
+		}
+		self.checkWatch(a, 4, true)
+		if self.writeFake(a, val) { ret nil }
+		if int64(a) + 3 >= len(self.ram)
+		{
+			ret error(format("bus error writing long at ${:06x}", a))
+		}
+		self.ram[a] = byte((val >> 24) & 0xFF)
+		self.ram[a + 1] = byte((val >> 16) & 0xFF)
+		self.ram[a + 2] = byte((val >> 8) & 0xFF)
+		self.ram[a + 3] = byte(val & 0xFF)
+		ret nil
+	}
+
+	fn load(addr:uint32, data:[]byte) error
+	{
+		a = addr & AddrMask
+		if int64(a) + len(data) > len(self.ram)
+		{
+			ret error(format("program ({} bytes) exceeds RAM at ${:06x}", len(data), a))
+		}
+		for i = 0; i < len(data); i += 1
+		{
+			self.ram[int64(a) + i] = data[i]
+		}
+		ret nil
+	}
+
+	fn peekByte(addr:uint32) uint8, bool
+	{
+		a = addr & AddrMask
+		entry, ok = self.fakes[a]
+		if ok { ret uint8(entry.value & 0xFF), true }
+		if int64(a) >= len(self.ram) { ret 0, false }
+		ret uint8(self.ram[a]), true
+	}
+
+	fn cloneRAM() []byte
+	{
+		cp = new([]byte)
+		for i = 0; i < len(self.ram); i += 1
+		{
+			cp.append(self.ram[i])
+		}
+		ret cp
+	}
+
+	fn restoreRAM(data:[]byte)
+	{
+		n = len(data)
+		if n > len(self.ram) { n = len(self.ram) }
+		for i = 0; i < n; i += 1
+		{
+			self.ram[i] = data[i]
+		}
+	}
+}

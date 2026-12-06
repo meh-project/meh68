@@ -1,0 +1,98 @@
+@mod vm
+
+extend class CPU
+{
+	fn haltWith(reason:HaltReason, msg:string)
+	{
+		self.halted = true
+		self.haltReason = reason
+		self.haltMessage = msg
+	}
+
+	fn raiseException(vector:int64, faultMsg:string)
+	{
+		vecAddr = uint32(vector * 4)
+		handler, err = self.mem.read32(vecAddr)
+		if err != nil or handler == 0
+		{
+			if vector == VecIllegal
+			{
+				self.haltWith(HaltReason.Illegal, faultMsg)
+			}
+			else
+			{
+				self.haltWith(HaltReason.Fault, faultMsg)
+			}
+			ret
+		}
+
+		oldSR = self.sr
+		oldPC = self.pc
+		if !self.isSupervisor()
+		{
+			self.setSR(self.sr | SRSupervisor)
+		}
+		self.setFlag(SRTrace, false)
+		perr = self.push32(oldPC)
+		if perr != nil
+		{
+			self.haltWith(HaltReason.Fault, "double fault pushing PC: " + format("{}", perr))
+			ret
+		}
+		serr = self.push16(oldSR)
+		if serr != nil
+		{
+			self.haltWith(HaltReason.Fault, "double fault pushing SR: " + format("{}", serr))
+			ret
+		}
+		self.pc = handler & AddrMask
+	}
+
+	fn handleHostTrap15()
+	{
+		task = self.d[0] & 0xFFFF
+		match task
+		{
+			case 0, 13:
+			{
+				addr = self.a[1] & AddrMask
+				count = int64(self.d[1] & 0xFFFF)
+				buf = new([]byte)
+				for i = 0; i < count; i += 1
+				{
+					b, err = self.mem.read8(addr + uint32(i))
+					if err != nil { break }
+					buf.append(byte(b))
+				}
+				s = str(buf)
+				if task == 13 { s += "\n" }
+				self.emitHost(s)
+			}
+			case 1, 14:
+			{
+				addr = self.a[1] & AddrMask
+				buf = new([]byte)
+				for i = 0; i < 65536; i += 1
+				{
+					b, err = self.mem.read8(addr + uint32(i))
+					if err != nil or b == 0 { break }
+					buf.append(byte(b))
+				}
+				s = str(buf)
+				if task == 14 { s += "\n" }
+				self.emitHost(s)
+			}
+			case 3:
+			{
+				v = int64(int32(self.d[1]))
+				self.emitHost(format("{}", v))
+			}
+			case 6:
+				self.emitHost(str([byte(self.d[1] & 0xFF)]))
+			case 9:
+				self.haltWith(HaltReason.TrapExit, "halted by TRAP #15 task 9")
+			default:
+				self.haltWith(HaltReason.Fault, format("unsupported TRAP #15 host task {}", task))
+		}
+	}
+}

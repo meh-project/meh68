@@ -1,0 +1,372 @@
+@mod vm
+@inc strings
+@inc os
+
+const SRCarry:uint16 = 0x0001
+const SROverflow:uint16 = 0x0002
+const SRZero:uint16 = 0x0004
+const SRNegative:uint16 = 0x0008
+const SRExtend:uint16 = 0x0010
+const SRCCRMask:uint16 = 0x001F
+const SRIntMask:uint16 = 0x0700
+const SRSupervisor:uint16 = 0x2000
+const SRTrace:uint16 = 0x8000
+const SRMask:uint16 = 0xA71F
+
+const VecBusError:int64 = 2
+const VecAddressError:int64 = 3
+const VecIllegal:int64 = 4
+const VecDivZero:int64 = 5
+const VecCHK:int64 = 6
+const VecTRAPV:int64 = 7
+const VecPrivilege:int64 = 8
+const VecTrace:int64 = 9
+const VecLineA:int64 = 10
+const VecLineF:int64 = 11
+const VecTrapBase:int64 = 32
+
+const TraceRingSize:int64 = 32
+
+enum HaltReason
+{
+	None
+	Returned
+	Stopped
+	Illegal
+	TrapExit
+	StepLimit
+	Breakpoint
+	Watchpoint
+	Fault
+}
+
+class Snapshot
+{
+	d:[]uint32
+	a:[]uint32
+	usp:uint32
+	ssp:uint32
+	pc:uint32
+	sr:uint16
+	steps:int64
+	ram:[]byte
+}
+
+class CPU
+{
+	d:[]uint32
+	a:[]uint32
+	usp:uint32
+	ssp:uint32
+	pc:uint32
+	sr:uint16
+	mem:Memory
+	halted:bool
+	haltReason:HaltReason
+	haltMessage:string
+	steps:int64
+	hostTrap15:bool
+	stdoutEnabled:bool
+	output:[]string
+	traceRing:[]uint32
+	traceHead:int64
+	traceCount:int64
+	breakpoints:set[uint32]
+	snapshots:map[string]Snapshot
+
+	fn init(ramSize:int64)
+	{
+		self.d = [uint32(0), 0, 0, 0, 0, 0, 0, 0]
+		self.a = [uint32(0), 0, 0, 0, 0, 0, 0, 0]
+		self.mem = new Memory(ramSize)
+		self.hostTrap15 = true
+		self.stdoutEnabled = false
+		self.output = new([]string)
+		self.traceRing = new([]uint32)
+		for i = 0; i < TraceRingSize; i += 1
+		{
+			self.traceRing.append(0)
+		}
+		self.breakpoints = new(set[uint32])
+		self.snapshots = new(map[string]Snapshot)
+		self.reset(DefaultLoadAddr, self.defaultStackPtr())
+	}
+
+	fn defaultStackPtr() uint32
+	{
+		sz = self.mem.size()
+		if sz > 0x1000
+		{
+			ret uint32(sz - 0x1000) & 0xFFFFFFFE
+		}
+		ret uint32(sz - 16) & 0xFFFFFFFE
+	}
+
+	fn reset(entryPC:uint32, stackPtr:uint32)
+	{
+		for i = 0; i < 8; i += 1
+		{
+			self.d[i] = 0
+			self.a[i] = 0
+		}
+		self.sr = SRSupervisor
+		self.pc = entryPC & AddrMask
+		self.ssp = stackPtr & 0x00FFFFFE
+		self.usp = (stackPtr - 0x1000) & 0x00FFFFFE
+		if stackPtr < 0x2000 { self.usp = self.ssp }
+		self.a[7] = self.ssp
+		self.halted = false
+		self.haltReason = HaltReason.None
+		self.haltMessage = ""
+		self.steps = 0
+		self.traceHead = 0
+		self.traceCount = 0
+		self.mem.clearWatchHit()
+		// Push sentinel return address so a top-level RTS exits cleanly.
+		_ = self.push32(SentinelReturnAddr)
+	}
+
+	fn isSupervisor() bool
+	{
+		ret (self.sr & SRSupervisor) != 0
+	}
+
+	fn setSR(val:uint16)
+	{
+		oldSup = self.isSupervisor()
+		newSR = val & SRMask
+		newSup = (newSR & SRSupervisor) != 0
+		if oldSup != newSup
+		{
+			if oldSup
+			{
+				self.ssp = self.a[7]
+				self.a[7] = self.usp
+			}
+			else
+			{
+				self.usp = self.a[7]
+				self.a[7] = self.ssp
+			}
+		}
+		self.sr = newSR
+	}
+
+	fn setCCR(val:uint16)
+	{
+		self.sr = (self.sr & 0xFFE0) | (val & SRCCRMask)
+	}
+
+	fn flag(mask:uint16) bool
+	{
+		ret (self.sr & mask) != 0
+	}
+
+	fn setFlag(mask:uint16, on:bool)
+	{
+		if on { self.sr |= mask }
+		else { self.sr &= (mask ^ 0xFFFF) }
+	}
+
+	fn testCondition(cc:uint16) bool
+	{
+		c = self.flag(SRCarry)
+		v = self.flag(SROverflow)
+		z = self.flag(SRZero)
+		n = self.flag(SRNegative)
+		match cc & 0xF
+		{
+			case 0x0: ret true                   // T
+			case 0x1: ret false                  // F
+			case 0x2: ret !c and !z              // HI
+			case 0x3: ret c or z                 // LS
+			case 0x4: ret !c                     // CC / HS
+			case 0x5: ret c                      // CS / LO
+			case 0x6: ret !z                     // NE
+			case 0x7: ret z                      // EQ
+			case 0x8: ret !v                     // VC
+			case 0x9: ret v                      // VS
+			case 0xA: ret !n                     // PL
+			case 0xB: ret n                      // MI
+			case 0xC: ret n == v                 // GE
+			case 0xD: ret n != v                 // LT
+			case 0xE: ret !z and (n == v)        // GT
+			case 0xF: ret z or (n != v)          // LE
+			default: ret false
+		}
+	}
+
+	fn push16(val:uint16) error
+	{
+		self.a[7] = (self.a[7] - 2) & 0xFFFFFFFF
+		ret self.mem.write16(self.a[7], val)
+	}
+
+	fn push32(val:uint32) error
+	{
+		self.a[7] = (self.a[7] - 4) & 0xFFFFFFFF
+		ret self.mem.write32(self.a[7], val)
+	}
+
+	fn pop16() uint16, error
+	{
+		v, err = self.mem.read16(self.a[7])
+		if err != nil { ret 0, err }
+		self.a[7] = (self.a[7] + 2) & 0xFFFFFFFF
+		ret v, nil
+	}
+
+	fn pop32() uint32, error
+	{
+		v, err = self.mem.read32(self.a[7])
+		if err != nil { ret 0, err }
+		self.a[7] = (self.a[7] + 4) & 0xFFFFFFFF
+		ret v, nil
+	}
+
+	fn fetch16() uint16, error
+	{
+		v, err = self.mem.read16(self.pc)
+		if err != nil { ret 0, err }
+		self.pc = (self.pc + 2) & AddrMask
+		ret v, nil
+	}
+
+	fn fetch32() uint32, error
+	{
+		v, err = self.mem.read32(self.pc)
+		if err != nil { ret 0, err }
+		self.pc = (self.pc + 4) & AddrMask
+		ret v, nil
+	}
+
+	fn recordPC(addr:uint32)
+	{
+		self.traceRing[self.traceHead] = addr
+		self.traceHead = (self.traceHead + 1) % TraceRingSize
+		if self.traceCount < TraceRingSize { self.traceCount += 1 }
+	}
+
+	fn backtrace() []uint32
+	{
+		out = new([]uint32)
+		if self.traceCount == 0 { ret out }
+		start = (self.traceHead - self.traceCount + TraceRingSize) % TraceRingSize
+		for i = 0; i < self.traceCount; i += 1
+		{
+			out.append(self.traceRing[(start + i) % TraceRingSize])
+		}
+		ret out
+	}
+
+	fn emitHost(s:string)
+	{
+		self.output.append(s)
+		if self.stdoutEnabled
+		{
+			out = os.Stdout()
+			_, _ = out.writeStr(s)
+		}
+	}
+
+	fn capturedOutput() string
+	{
+		ret strings.Join(self.output, "")
+	}
+
+	fn saveSnapshot(name:string)
+	{
+		snap = new Snapshot
+		snap.d = [uint32(0), 0, 0, 0, 0, 0, 0, 0]
+		snap.a = [uint32(0), 0, 0, 0, 0, 0, 0, 0]
+		for i = 0; i < 8; i += 1
+		{
+			snap.d[i] = self.d[i]
+			snap.a[i] = self.a[i]
+		}
+		snap.usp = self.usp
+		snap.ssp = self.ssp
+		snap.pc = self.pc
+		snap.sr = self.sr
+		snap.steps = self.steps
+		snap.ram = self.mem.cloneRAM()
+		self.snapshots[name] = snap
+	}
+
+	fn restoreSnapshot(name:string) bool
+	{
+		snap, ok = self.snapshots[name]
+		if !ok { ret false }
+		for i = 0; i < 8; i += 1
+		{
+			self.d[i] = snap.d[i]
+			self.a[i] = snap.a[i]
+		}
+		self.usp = snap.usp
+		self.ssp = snap.ssp
+		self.pc = snap.pc
+		self.sr = snap.sr
+		self.steps = snap.steps
+		self.mem.restoreRAM(snap.ram)
+		self.halted = false
+		self.haltReason = HaltReason.None
+		self.haltMessage = ""
+		self.mem.clearWatchHit()
+		ret true
+	}
+
+	fn setRegByName(name:string, val:uint32) error
+	{
+		low = strings.ToLower(strings.Trim(name))
+		if low == "pc" { self.pc = val & AddrMask; ret nil }
+		if low == "sr" { self.setSR(uint16(val & 0xFFFF)); ret nil }
+		if low == "ccr" { self.setCCR(uint16(val & 0xFFFF)); ret nil }
+		if low == "sp" { self.a[7] = val; ret nil }
+		if low == "usp"
+		{
+			if !self.isSupervisor() { self.a[7] = val }
+			self.usp = val
+			ret nil
+		}
+		if low == "ssp"
+		{
+			if self.isSupervisor() { self.a[7] = val }
+			self.ssp = val
+			ret nil
+		}
+		if len(low) == 2 and (low[0] == byte(100) or low[0] == byte(97)) and low[1] >= byte(48) and low[1] <= byte(55)
+		{
+			idx = int64(low[1] - byte(48))
+			if low[0] == byte(100) { self.d[idx] = val }
+			else { self.a[idx] = val }
+			ret nil
+		}
+		ret error("unknown register: " + name)
+	}
+
+	fn getRegByName(name:string) uint32, bool
+	{
+		low = strings.ToLower(strings.Trim(name))
+		if low == "pc" { ret self.pc, true }
+		if low == "sr" { ret uint32(self.sr), true }
+		if low == "ccr" { ret uint32(self.sr & SRCCRMask), true }
+		if low == "sp" { ret self.a[7], true }
+		if low == "usp"
+		{
+			if !self.isSupervisor() { ret self.a[7], true }
+			ret self.usp, true
+		}
+		if low == "ssp"
+		{
+			if self.isSupervisor() { ret self.a[7], true }
+			ret self.ssp, true
+		}
+		if len(low) == 2 and (low[0] == byte(100) or low[0] == byte(97)) and low[1] >= byte(48) and low[1] <= byte(55)
+		{
+			idx = int64(low[1] - byte(48))
+			if low[0] == byte(100) { ret self.d[idx], true }
+			ret self.a[idx], true
+		}
+		ret 0, false
+	}
+}

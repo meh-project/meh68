@@ -1,0 +1,146 @@
+@mod vm
+@inc strings
+
+fn FormatBinary32(val:uint32) string
+{
+	out = new([]byte)
+	for bit = 31; bit >= 0; bit -= 1
+	{
+		if ((val >> uint32(bit)) & 1) != 0 { out.append(byte(49)) }
+		else { out.append(byte(48)) }
+		if bit > 0 and bit % 8 == 0 { out.append(byte(95)) }
+	}
+	ret str(out)
+}
+
+fn FormatSRFlags(sr:uint16) string
+{
+	t = "-"
+	if (sr & SRTrace) != 0 { t = "T" }
+	s = "-"
+	if (sr & SRSupervisor) != 0 { s = "S" }
+	ipl = (sr & SRIntMask) >> 8
+	x = "-"
+	if (sr & SRExtend) != 0 { x = "X" }
+	n = "-"
+	if (sr & SRNegative) != 0 { n = "N" }
+	z = "-"
+	if (sr & SRZero) != 0 { z = "Z" }
+	v = "-"
+	if (sr & SROverflow) != 0 { v = "V" }
+	c = "-"
+	if (sr & SRCarry) != 0 { c = "C" }
+	ret format("{}{} I={} {}{}{}{}{}", t, s, ipl, x, n, z, v, c)
+}
+
+fn FormatRegisterDetail(name:string, val:uint32) string
+{
+	signed = int64(int32(val))
+	ret format("{:-3s} = ${:08X}  dec={} (u={})  bin=%{}", strings.ToUpper(name), val, signed, val, FormatBinary32(val))
+}
+
+fn FormatRegisters(cpu:CPU, showDec:bool, showBin:bool) string
+{
+	lines = new([]string)
+	if !showDec and !showBin
+	{
+		lines.append(format("D0: {:08X}  D1: {:08X}  D2: {:08X}  D3: {:08X}", cpu.d[0], cpu.d[1], cpu.d[2], cpu.d[3]))
+		lines.append(format("D4: {:08X}  D5: {:08X}  D6: {:08X}  D7: {:08X}", cpu.d[4], cpu.d[5], cpu.d[6], cpu.d[7]))
+		lines.append("")
+		lines.append(format("A0: {:08X}  A1: {:08X}  A2: {:08X}  A3: {:08X}", cpu.a[0], cpu.a[1], cpu.a[2], cpu.a[3]))
+		lines.append(format("A4: {:08X}  A5: {:08X}  A6: {:08X}  A7: {:08X}", cpu.a[4], cpu.a[5], cpu.a[6], cpu.a[7]))
+	}
+	else
+	{
+		for i = 0; i < 8; i += 1
+		{
+			row = format("D{}: {:08X}", i, cpu.d[i])
+			if showDec
+			{
+				row += format("  {:11d} (u:{:10d})", int64(int32(cpu.d[i])), int64(cpu.d[i]))
+			}
+			if showBin
+			{
+				row += "  %" + FormatBinary32(cpu.d[i])
+			}
+			lines.append(row)
+		}
+		lines.append("")
+		lines.append(format("A0: {:08X}  A1: {:08X}  A2: {:08X}  A3: {:08X}", cpu.a[0], cpu.a[1], cpu.a[2], cpu.a[3]))
+		lines.append(format("A4: {:08X}  A5: {:08X}  A6: {:08X}  A7: {:08X}", cpu.a[4], cpu.a[5], cpu.a[6], cpu.a[7]))
+	}
+	lines.append("")
+	usp = cpu.usp
+	ssp = cpu.ssp
+	if cpu.isSupervisor() { ssp = cpu.a[7] }
+	else { usp = cpu.a[7] }
+	lines.append(format("PC: {:06X}    SR: {:04X} [{}]   USP: {:08X}  SSP: {:08X}", cpu.pc, cpu.sr, FormatSRFlags(cpu.sr), usp, ssp))
+	ret strings.Join(lines, "\n")
+}
+
+fn FormatMemory(mem:Memory, start:uint32, length:int64, width:int64) string
+{
+	if length <= 0 { ret "" }
+	if width != 1 and width != 2 and width != 4 { width = 1 }
+	lines = new([]string)
+	rowBytes:int64 = 16
+	off:int64 = 0
+	for off < length
+	{
+		rowAddr = (start + uint32(off)) & AddrMask
+		hexParts = new([]string)
+		ascii = new([]byte)
+		j:int64 = 0
+		for j < rowBytes
+		{
+			if off + j < length
+			{
+				if width == 1
+				{
+					b, ok = mem.peekByte(rowAddr + uint32(j))
+					if ok { hexParts.append(format("{:02X}", b)) }
+					else { hexParts.append("??") }
+					if ok and b >= 32 and b <= 126 { ascii.append(byte(b)) }
+					else { ascii.append(byte(46)) }
+					j += 1
+				}
+				else if width == 2
+				{
+					b0, ok0 = mem.peekByte(rowAddr + uint32(j))
+					b1, ok1 = mem.peekByte(rowAddr + uint32(j + 1))
+					if ok0 and ok1 { hexParts.append(format("{:02X}{:02X}", b0, b1)) }
+					else { hexParts.append("????") }
+					if ok0 and b0 >= 32 and b0 <= 126 { ascii.append(byte(b0)) }
+					else { ascii.append(byte(46)) }
+					if ok1 and b1 >= 32 and b1 <= 126 { ascii.append(byte(b1)) }
+					else { ascii.append(byte(46)) }
+					j += 2
+				}
+				else
+				{
+					b0, ok0 = mem.peekByte(rowAddr + uint32(j))
+					b1, ok1 = mem.peekByte(rowAddr + uint32(j + 1))
+					b2, ok2 = mem.peekByte(rowAddr + uint32(j + 2))
+					b3, ok3 = mem.peekByte(rowAddr + uint32(j + 3))
+					if ok0 and ok1 and ok2 and ok3 { hexParts.append(format("{:02X}{:02X}{:02X}{:02X}", b0, b1, b2, b3)) }
+					else { hexParts.append("????????") }
+					for b = [b0, b1, b2, b3]
+					{
+						if b >= 32 and b <= 126 { ascii.append(byte(b)) }
+						else { ascii.append(byte(46)) }
+					}
+					j += 4
+				}
+			}
+			else
+			{
+				if width == 1 { hexParts.append("  "); j += 1 }
+				else if width == 2 { hexParts.append("    "); j += 2 }
+				else { hexParts.append("        "); j += 4 }
+			}
+		}
+		lines.append(format("{:06X}: {}  |{}|", rowAddr, strings.Join(hexParts, " "), str(ascii)))
+		off += rowBytes
+	}
+	ret strings.Join(lines, "\n")
+}
