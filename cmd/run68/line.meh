@@ -1,0 +1,214 @@
+@mod main
+@inc os
+@inc term
+@inc term/linedit
+
+class LineReader
+{
+	ed:linedit.Editor
+	isTTY:bool
+	pipeBuf:[]byte
+	pipeLen:int64
+	pipePos:int64
+	pipeEOF:bool
+
+	fn init()
+	{
+		self.ed = new linedit.Editor
+		self.isTTY = term.IsTerminal(0)
+		self.pipeBuf = new([]byte)
+		for i = 0; i < 256; i += 1 { self.pipeBuf.append(byte(0)) }
+		self.pipeLen = 0
+		self.pipePos = 0
+		self.pipeEOF = false
+	}
+
+	fn readByteTTY() byte, bool
+	{
+		stdin = os.Stdin()
+		buf = [byte(0)]
+		n, err = stdin.read(buf)
+		if err != nil or n <= 0 { ret 0, false }
+		ret buf[0], true
+	}
+
+	fn redraw(prompt:string)
+	{
+		val = self.ed.value()
+		pos = self.ed.position()
+		// Move to column 0, clear line, print prompt + buffer, then position cursor.
+		writeOut("\r\x1b[2K" + prompt + val)
+		tail = len(val) - pos
+		if tail > 0
+		{
+			writeOut(format("\x1b[{}D", tail))
+		}
+	}
+
+	fn readLinePiped() string, bool
+	{
+		stdin = os.Stdin()
+		line = new([]byte)
+		for
+		{
+			if self.pipePos >= self.pipeLen
+			{
+				if self.pipeEOF
+				{
+					if len(line) > 0 { ret str(line), true }
+					ret "", false
+				}
+				n, err = stdin.read(self.pipeBuf)
+				if err != nil or n <= 0
+				{
+					self.pipeEOF = true
+					if len(line) > 0 { ret str(line), true }
+					ret "", false
+				}
+				self.pipeLen = n
+				self.pipePos = 0
+			}
+			b = self.pipeBuf[self.pipePos]
+			self.pipePos += 1
+			if b == byte(10)
+			{
+				ret str(line), true
+			}
+			if b != byte(13)
+			{
+				line.append(b)
+			}
+		}
+	}
+
+	fn readLine(prompt:string) string, bool
+	{
+		if !self.isTTY
+		{
+			ret self.readLinePiped()
+		}
+
+		saved, gerr = term.Get(0)
+		if gerr != nil
+		{
+			writeOut(prompt)
+			ret self.readLinePiped()
+		}
+		raw, rerr = term.Raw(saved)
+		if rerr != nil
+		{
+			writeOut(prompt)
+			ret self.readLinePiped()
+		}
+		serr = term.Set(0, raw)
+		if serr != nil
+		{
+			writeOut(prompt)
+			ret self.readLinePiped()
+		}
+
+		self.ed.replace("")
+		self.redraw(prompt)
+		result = ""
+		ok = true
+
+		for
+		{
+			b, rok = self.readByteTTY()
+			if !rok
+			{
+				ok = false
+				break
+			}
+			// Enter (CR or LF)
+			if b == byte(13) or b == byte(10)
+			{
+				writeOut("\r\n")
+				result = self.ed.submit()
+				break
+			}
+			// Ctrl-C
+			if b == byte(3)
+			{
+				writeOut("^C\r\n")
+				self.ed.replace("")
+				result = ""
+				break
+			}
+			// Ctrl-D on empty line -> EOF
+			if b == byte(4)
+			{
+				if self.ed.value() == ""
+				{
+					writeOut("\r\n")
+					ok = false
+					break
+				}
+				self.ed.erase()
+				self.redraw(prompt)
+				continue
+			}
+			// Backspace (127 or 8)
+			if b == byte(127) or b == byte(8)
+			{
+				self.ed.backspace()
+				self.redraw(prompt)
+				continue
+			}
+			// Ctrl-A (Home)
+			if b == byte(1)
+			{
+				self.ed.home()
+				self.redraw(prompt)
+				continue
+			}
+			// Ctrl-E (End)
+			if b == byte(5)
+			{
+				self.ed.endPosition()
+				self.redraw(prompt)
+				continue
+			}
+			// Ctrl-U (clear line)
+			if b == byte(21)
+			{
+				self.ed.replace("")
+				self.redraw(prompt)
+				continue
+			}
+			// Escape sequences (arrow keys, Home/End/Delete)
+			if b == byte(27)
+			{
+				b1, ok1 = self.readByteTTY()
+				if !ok1 { continue }
+				if b1 == byte(91)
+				{
+					b2, ok2 = self.readByteTTY()
+					if !ok2 { continue }
+					if b2 == byte(65) { _ = self.ed.previous(); self.redraw(prompt) }
+					else if b2 == byte(66) { _ = self.ed.next(); self.redraw(prompt) }
+					else if b2 == byte(67) { self.ed.moveRight(); self.redraw(prompt) }
+					else if b2 == byte(68) { self.ed.moveLeft(); self.redraw(prompt) }
+					else if b2 == byte(72) { self.ed.home(); self.redraw(prompt) }
+					else if b2 == byte(70) { self.ed.endPosition(); self.redraw(prompt) }
+					else if b2 == byte(51)
+					{
+						_, _ = self.readByteTTY()
+						self.ed.erase()
+						self.redraw(prompt)
+					}
+				}
+				continue
+			}
+			// Printable ASCII
+			if b >= byte(32) and b <= byte(126)
+			{
+				self.ed.appendText(str([b]))
+				self.redraw(prompt)
+			}
+		}
+
+		_ = term.Set(0, saved)
+		ret result, ok
+	}
+}

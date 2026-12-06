@@ -1,0 +1,754 @@
+@mod main
+@inc strings
+@inc assembler
+@inc disassembler
+@inc vm
+
+class Debugger
+{
+	cpu:vm.CPU
+	reader:LineReader
+	defaultOrg:uint32
+	lastFile:string
+	lastDisAddr:uint32
+	lastMemAddr:uint32
+	lastMemWidth:int64
+	lastCmd:string
+	maxSteps:int64
+
+	fn init(cpu:vm.CPU, org:uint32, prog:string, maxSteps:int64)
+	{
+		self.cpu = cpu
+		self.reader = new LineReader
+		self.defaultOrg = org
+		self.lastFile = prog
+		self.lastDisAddr = cpu.pc
+		self.lastMemAddr = org
+		self.lastMemWidth = 1
+		self.lastCmd = ""
+		self.maxSteps = maxSteps
+	}
+
+	fn disasmOne(addr:uint32) string, int64
+	{
+		op, err = self.cpu.mem.read16(addr)
+		if err != nil
+		{
+			ret format("{:06X}: <unreadable>", addr), 2
+		}
+		ext = new([]byte)
+		for i = 2; i < 12; i += 1
+		{
+			b, ok = self.cpu.mem.peekByte(addr + uint32(i))
+			if !ok { break }
+			ext.append(byte(b))
+		}
+		mn, ops, used = disassembler.Decode(op, 0, ext)
+		if used < 0 { used = 0 }
+		size = 2 + used
+		words = new([]string)
+		for off = 0; off < size; off += 2
+		{
+			w, werr = self.cpu.mem.read16(addr + uint32(off))
+			if werr != nil { break }
+			words.append(format("{:04X}", w))
+		}
+		hexCol = strings.Join(words, " ")
+		if ops != ""
+		{
+			ret format("{:06X}: {:-14s} {:-8s} {}", addr, hexCol, mn, ops), size
+		}
+		ret format("{:06X}: {:-14s} {}", addr, hexCol, mn), size
+	}
+
+	fn printCurrentInst()
+	{
+		if self.cpu.pc == vm.SentinelReturnAddr
+		{
+			writeOut("PC at sentinel return address ($FFFFFE)\n")
+			ret
+		}
+		line, _ = self.disasmOne(self.cpu.pc)
+		writeOut("=> " + line + "\n")
+	}
+
+	fn printHelp()
+	{
+		writeOut("run68 Action Replay-style monitor commands:\n")
+		writeOut("  <reg>                  Show register in hex, decimal, and binary (e.g. d0, a7, pc, sr)\n")
+		writeOut("  r [-d] [-b] [reg=val]  Show all registers or set register value\n")
+		writeOut("  g [addr]               Go (run from PC or jump to addr)\n")
+		writeOut("  t [n] | s [n]          Trace / single-step n instructions (default 1)\n")
+		writeOut("  so                     Step over BSR/JSR\n")
+		writeOut("  fin                    Run until current subroutine returns (RTS)\n")
+		writeOut("  d [addr] [count]       Disassemble instructions (Enter continues)\n")
+		writeOut("  m[.b|.w|.l] [addr] [n] Hex + ASCII memory dump (Enter continues)\n")
+		writeOut("  w[.b|.w|.l] addr v...  Write byte/word/long values to memory\n")
+		writeOut("  a addr <instruction>   Assemble instruction directly into memory\n")
+		writeOut("  st [n]                 Show top n longs on stack (A7)\n")
+		writeOut("  b [addr] / bd addr     List/set or delete execution breakpoint\n")
+		writeOut("  wp [addr] [r|w|rw]     List/set memory watchpoint (wpd addr to delete)\n")
+		writeOut("  f addr len <hex|\"s\">   Find hex bytes or ASCII string in memory\n")
+		writeOut("  fill addr len byte     Fill memory range with byte\n")
+		writeOut("  cp src dst len         Copy memory range\n")
+		writeOut("  bt                     Show trace backtrace (recent PCs)\n")
+		writeOut("  l file [addr]          Load .bin or .asm/.s file into memory and set PC\n")
+		writeOut("  snap [name]            Save CPU + RAM snapshot (default: 'default')\n")
+		writeOut("  restore [name]         Restore saved snapshot\n")
+		writeOut("  fake [addr val|counter] List or set faked address (unfake addr to remove)\n")
+		writeOut("  reset [addr]           Reset CPU state\n")
+		writeOut("  info                   Show VM status\n")
+		writeOut("  q | quit | exit        Quit monitor\n")
+	}
+
+	fn cmdStep(count:int64)
+	{
+		for i = 0; i < count; i += 1
+		{
+			if self.cpu.halted
+			{
+				self.cpu.halted = false
+				self.cpu.haltReason = vm.HaltReason.None
+				self.cpu.haltMessage = ""
+			}
+			prevD = new([]uint32)
+			prevA = new([]uint32)
+			for k = 0; k < 8; k += 1
+			{
+				prevD.append(self.cpu.d[k])
+				prevA.append(self.cpu.a[k])
+			}
+			prevSR = self.cpu.sr
+			line, _ = self.disasmOne(self.cpu.pc)
+			_ = self.cpu.step()
+			diffs = new([]string)
+			for k = 0; k < 8; k += 1
+			{
+				if self.cpu.d[k] != prevD[k] { diffs.append(format("D{}={:08X}", k, self.cpu.d[k])) }
+			}
+			for k = 0; k < 8; k += 1
+			{
+				if self.cpu.a[k] != prevA[k] { diffs.append(format("A{}={:08X}", k, self.cpu.a[k])) }
+			}
+			if self.cpu.sr != prevSR { diffs.append(format("SR={:04X}[{}]", self.cpu.sr, vm.FormatSRFlags(self.cpu.sr))) }
+			if len(diffs) > 0
+			{
+				writeOut(format("  {}   ; {}\n", line, strings.Join(diffs, " ")))
+			}
+			else
+			{
+				writeOut("  " + line + "\n")
+			}
+			if self.cpu.halted
+			{
+				writeOut("[" + self.cpu.haltMessage + "]\n")
+				break
+			}
+		}
+		if !self.cpu.halted { self.printCurrentInst() }
+	}
+
+	fn cmdFind(fields:[]string)
+	{
+		if len(fields) < 4
+		{
+			writeOut("usage: f <addr> <len> <hex bytes... | \"ascii\">\n")
+			ret
+		}
+		start, e1 = parseNum(fields[1])
+		length, e2 = parseNum(fields[2])
+		if e1 != nil or e2 != nil or start < 0 or length <= 0
+		{
+			writeOut("invalid address or length\n")
+			ret
+		}
+		pattern = new([]byte)
+		rest = strings.Join(fields[3:], " ")
+		if strings.HasPrefix(rest, "\"") and strings.HasSuffix(rest, "\"") and len(rest) >= 2
+		{
+			pattern = strbytes(rest[1:len(rest) - 1])
+		}
+		else
+		{
+			for tok = fields[3:]
+			{
+				v, verr = parseNum("$" + strings.TrimPrefix(tok, "$"))
+				if verr != nil or v < 0 or v > 255
+				{
+					writeOut("invalid hex byte: " + tok + "\n")
+					ret
+				}
+				pattern.append(byte(v))
+			}
+		}
+		if len(pattern) == 0 { ret }
+		hits:int64 = 0
+		for off = 0; off + len(pattern) <= length; off += 1
+		{
+			matched = true
+			for k = 0; k < len(pattern); k += 1
+			{
+				b, ok = self.cpu.mem.peekByte(uint32(start + off + k))
+				if !ok or byte(b) != pattern[k]
+				{
+					matched = false
+					break
+				}
+			}
+			if matched
+			{
+				writeOut(format("  match at ${:06X}\n", uint32(start + off) & vm.AddrMask))
+				hits += 1
+				if hits >= 32
+				{
+					writeOut("  (truncated at 32 matches)\n")
+					break
+				}
+			}
+		}
+		if hits == 0 { writeOut("no matches\n") }
+	}
+
+	fn execCommand(rawLine:string) bool
+	{
+		line = strings.Trim(rawLine)
+		if line == ""
+		{
+			if self.lastCmd == "d"
+			{
+				line = format("d ${:x}", self.lastDisAddr)
+			}
+			else if self.lastCmd == "m"
+			{
+				wFlag = "m.b"
+				if self.lastMemWidth == 2 { wFlag = "m.w" }
+				else if self.lastMemWidth == 4 { wFlag = "m.l" }
+				line = format("{} ${:x}", wFlag, self.lastMemAddr)
+			}
+			else if self.lastCmd == "t" or self.lastCmd == "s"
+			{
+				line = "t"
+			}
+			else
+			{
+				ret true
+			}
+		}
+
+		fields = strings.Fields(line)
+		if len(fields) == 0 { ret true }
+		cmd = strings.ToLower(fields[0])
+
+		// Bare register name (e.g. "d0", "a7", "pc", "sr")
+		if len(fields) == 1
+		{
+			rv, rok = self.cpu.getRegByName(cmd)
+			if rok
+			{
+				writeOut(vm.FormatRegisterDetail(cmd, rv) + "\n")
+				self.lastCmd = ""
+				ret true
+			}
+		}
+
+		if cmd == "q" or cmd == "quit" or cmd == "exit" { ret false }
+		if cmd == "help" or cmd == "?" { self.printHelp(); self.lastCmd = ""; ret true }
+
+		if cmd == "r" or cmd == "reg" or cmd == "regs"
+		{
+			showDec = false
+			showBin = false
+			mutated = false
+			i:int64 = 1
+			for i < len(fields)
+			{
+				f = fields[i]
+				if f == "-d" or f == "--dec" { showDec = true }
+				else if f == "-b" or f == "--bin" { showBin = true }
+				else if strings.Contains(f, "=")
+				{
+					err = applyRegSpecs(self.cpu, f)
+					if err != nil { writeOut(format("error: {}\n", err)); ret true }
+					mutated = true
+				}
+				else if i + 1 < len(fields)
+				{
+					v, verr = parseNum(fields[i + 1])
+					if verr != nil { writeOut(format("error: {}\n", verr)); ret true }
+					rerr = self.cpu.setRegByName(f, uint32(v))
+					if rerr != nil { writeOut(format("error: {}\n", rerr)); ret true }
+					mutated = true
+					i += 1
+				}
+				else
+				{
+					rv, rok = self.cpu.getRegByName(f)
+					if rok
+					{
+						writeOut(vm.FormatRegisterDetail(f, rv) + "\n")
+						ret true
+					}
+					writeOut("unknown register: " + f + "\n")
+					ret true
+				}
+				i += 1
+			}
+			if !mutated or showDec or showBin
+			{
+				writeOut(vm.FormatRegisters(self.cpu, showDec, showBin) + "\n")
+			}
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "g" or cmd == "go" or cmd == "run"
+		{
+			if len(fields) >= 2
+			{
+				addr, err = parseNum(fields[1])
+				if err != nil or addr < 0 { writeOut("invalid address\n"); ret true }
+				self.cpu.pc = uint32(addr) & vm.AddrMask
+			}
+			_ = self.cpu.run(self.maxSteps)
+			if len(self.cpu.output) > 0
+			{
+				last = self.cpu.output[len(self.cpu.output) - 1]
+				if !strings.HasSuffix(last, "\n") { writeOut("\n") }
+			}
+			writeOut(format("[{}] (steps={})\n", self.cpu.haltMessage, self.cpu.steps))
+			if self.cpu.haltReason == vm.HaltReason.Breakpoint or self.cpu.haltReason == vm.HaltReason.Watchpoint
+			{
+				self.printCurrentInst()
+			}
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "t" or cmd == "s" or cmd == "step"
+		{
+			n:int64 = 1
+			if len(fields) >= 2
+			{
+				v, err = parseNum(fields[1])
+				if err != nil or v <= 0 { writeOut("invalid step count\n"); ret true }
+				n = v
+			}
+			self.cmdStep(n)
+			self.lastCmd = "t"
+			ret true
+		}
+
+		if cmd == "so" or cmd == "next"
+		{
+			_ = self.cpu.stepOver(self.maxSteps)
+			if self.cpu.halted { writeOut("[" + self.cpu.haltMessage + "]\n") }
+			else { self.printCurrentInst() }
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "fin" or cmd == "finish"
+		{
+			_ = self.cpu.stepOut(self.maxSteps)
+			if self.cpu.halted { writeOut("[" + self.cpu.haltMessage + "]\n") }
+			else { self.printCurrentInst() }
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "d" or cmd == "dis"
+		{
+			addr = self.cpu.pc
+			count:int64 = 10
+			if len(fields) >= 2
+			{
+				v, err = parseNum(fields[1])
+				if err != nil or v < 0 { writeOut("invalid address\n"); ret true }
+				addr = uint32(v) & vm.AddrMask
+			}
+			if len(fields) >= 3
+			{
+				c, err = parseNum(fields[2])
+				if err != nil or c <= 0 { writeOut("invalid count\n"); ret true }
+				count = c
+			}
+			cur = addr
+			for i = 0; i < count; i += 1
+			{
+				prefix = "   "
+				if cur == self.cpu.pc { prefix = "=> " }
+				else if self.cpu.breakpoints.contains(cur) { prefix = " * " }
+				text, sz = self.disasmOne(cur)
+				writeOut(prefix + text + "\n")
+				cur = (cur + uint32(sz)) & vm.AddrMask
+			}
+			self.lastDisAddr = cur
+			self.lastCmd = "d"
+			ret true
+		}
+
+		if cmd == "m" or cmd == "m.b" or cmd == "m.w" or cmd == "m.l"
+		{
+			width:int64 = 1
+			if cmd == "m.w" { width = 2 }
+			else if cmd == "m.l" { width = 4 }
+			addr = self.lastMemAddr
+			length:int64 = 128
+			if len(fields) >= 2
+			{
+				v, err = parseNum(fields[1])
+				if err != nil or v < 0 { writeOut("invalid address\n"); ret true }
+				addr = uint32(v) & vm.AddrMask
+			}
+			if len(fields) >= 3
+			{
+				l, err = parseNum(fields[2])
+				if err != nil or l <= 0 { writeOut("invalid length\n"); ret true }
+				length = l
+			}
+			writeOut(vm.FormatMemory(self.cpu.mem, addr, length, width) + "\n")
+			self.lastMemAddr = (addr + uint32(length)) & vm.AddrMask
+			self.lastMemWidth = width
+			self.lastCmd = "m"
+			ret true
+		}
+
+		if cmd == "w" or cmd == "w.b" or cmd == "w.w" or cmd == "w.l"
+		{
+			if len(fields) < 3
+			{
+				writeOut("usage: w[.b|.w|.l] <addr> <val...>\n")
+				ret true
+			}
+			width:int64 = 1
+			if cmd == "w.w" { width = 2 }
+			else if cmd == "w.l" { width = 4 }
+			addrVal, aerr = parseNum(fields[1])
+			if aerr != nil or addrVal < 0 { writeOut("invalid address\n"); ret true }
+			addr = uint32(addrVal) & vm.AddrMask
+			for tok = fields[2:]
+			{
+				v, verr = parseNum(tok)
+				if verr != nil { writeOut("invalid value: " + tok + "\n"); ret true }
+				werr = self.cpu.writeMemSized(addr, width, uint32(v))
+				if werr != nil { writeOut(format("error: {}\n", werr)); ret true }
+				addr = (addr + uint32(width)) & vm.AddrMask
+			}
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "a" or cmd == "asm"
+		{
+			if len(fields) < 3
+			{
+				writeOut("usage: a <addr> <instruction>\n")
+				ret true
+			}
+			addrVal, aerr = parseNum(fields[1])
+			if aerr != nil or addrVal < 0 { writeOut("invalid address\n"); ret true }
+			addr = uint32(addrVal) & vm.AddrMask
+			asmText = strings.Join(fields[2:], " ")
+			code, err = assembler.Assemble(asmText, int64(addr))
+			if err != nil { writeOut(format("assemble error: {}\n", err)); ret true }
+			lerr = self.cpu.mem.load(addr, code)
+			if lerr != nil { writeOut(format("load error: {}\n", lerr)); ret true }
+			text, _ = self.disasmOne(addr)
+			writeOut("  " + text + "\n")
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "st" or cmd == "stack"
+		{
+			count:int64 = 8
+			if len(fields) >= 2
+			{
+				c, err = parseNum(fields[1])
+				if err != nil or c <= 0 { writeOut("invalid count\n"); ret true }
+				count = c
+			}
+			sp = self.cpu.a[7] & vm.AddrMask
+			for i = 0; i < count; i += 1
+			{
+				a = (sp + uint32(i * 4)) & vm.AddrMask
+				v, err = self.cpu.mem.read32(a)
+				if err != nil { break }
+				writeOut(format("  {:06X} (SP+{:02X}): {:08X}\n", a, i * 4, v))
+			}
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "b" or cmd == "bp" or cmd == "break"
+		{
+			if len(fields) == 1
+			{
+				if len(self.cpu.breakpoints) == 0 { writeOut("no breakpoints\n") }
+				else
+				{
+					for bp = self.cpu.breakpoints
+					{
+						writeOut(format("  ${:06X}\n", bp))
+					}
+				}
+				self.lastCmd = ""
+				ret true
+			}
+			addr, err = parseNum(fields[1])
+			if err != nil or addr < 0 { writeOut("invalid address\n"); ret true }
+			a = uint32(addr) & vm.AddrMask
+			self.cpu.breakpoints.add(a)
+			writeOut(format("breakpoint set at ${:06X}\n", a))
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "bd" or cmd == "bc"
+		{
+			if len(fields) < 2 { writeOut("usage: bd <addr>\n"); ret true }
+			addr, err = parseNum(fields[1])
+			if err != nil or addr < 0 { writeOut("invalid address\n"); ret true }
+			a = uint32(addr) & vm.AddrMask
+			delete(self.cpu.breakpoints, a)
+			writeOut(format("breakpoint removed at ${:06X}\n", a))
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "wp" or cmd == "watch"
+		{
+			if len(fields) == 1
+			{
+				if len(self.cpu.mem.watchpoints) == 0 { writeOut("no watchpoints\n") }
+				else
+				{
+					for w = self.cpu.mem.watchpoints
+					{
+						ks = "rw"
+						if w.kind == vm.WatchKind.Read { ks = "r" }
+						else if w.kind == vm.WatchKind.Write { ks = "w" }
+						writeOut(format("  ${:06X} ({})\n", w.addr, ks))
+					}
+				}
+				self.lastCmd = ""
+				ret true
+			}
+			addr, err = parseNum(fields[1])
+			if err != nil or addr < 0 { writeOut("invalid address\n"); ret true }
+			kind = vm.WatchKind.Write
+			if len(fields) >= 3
+			{
+				k = strings.ToLower(fields[2])
+				if k == "r" { kind = vm.WatchKind.Read }
+				else if k == "w" { kind = vm.WatchKind.Write }
+				else if k == "rw" { kind = vm.WatchKind.ReadWrite }
+				else { writeOut("expected r, w, or rw\n"); ret true }
+			}
+			self.cpu.mem.addWatch(uint32(addr), kind)
+			writeOut(format("watchpoint set at ${:06X}\n", uint32(addr) & vm.AddrMask))
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "wpd"
+		{
+			if len(fields) < 2 { writeOut("usage: wpd <addr>\n"); ret true }
+			addr, err = parseNum(fields[1])
+			if err != nil or addr < 0 { writeOut("invalid address\n"); ret true }
+			if self.cpu.mem.removeWatch(uint32(addr)) { writeOut("watchpoint removed\n") }
+			else { writeOut("no watchpoint at that address\n") }
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "f" or cmd == "find" { self.cmdFind(fields); self.lastCmd = ""; ret true }
+
+		if cmd == "fill"
+		{
+			if len(fields) < 4 { writeOut("usage: fill <addr> <len> <byte>\n"); ret true }
+			addr, e1 = parseNum(fields[1])
+			length, e2 = parseNum(fields[2])
+			val, e3 = parseNum(fields[3])
+			if e1 != nil or e2 != nil or e3 != nil or addr < 0 or length <= 0
+			{
+				writeOut("invalid fill arguments\n")
+				ret true
+			}
+			for i = 0; i < length; i += 1
+			{
+				werr = self.cpu.mem.write8(uint32(addr + i), uint8(val & 0xFF))
+				if werr != nil { writeOut(format("error: {}\n", werr)); break }
+			}
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "cp" or cmd == "copy"
+		{
+			if len(fields) < 4 { writeOut("usage: cp <src> <dst> <len>\n"); ret true }
+			src, e1 = parseNum(fields[1])
+			dst, e2 = parseNum(fields[2])
+			length, e3 = parseNum(fields[3])
+			if e1 != nil or e2 != nil or e3 != nil or src < 0 or dst < 0 or length <= 0
+			{
+				writeOut("invalid copy arguments\n")
+				ret true
+			}
+			buf = new([]byte)
+			for i = 0; i < length; i += 1
+			{
+				b, rerr = self.cpu.mem.read8(uint32(src + i))
+				if rerr != nil { writeOut(format("error: {}\n", rerr)); ret true }
+				buf.append(byte(b))
+			}
+			lerr = self.cpu.mem.load(uint32(dst), buf)
+			if lerr != nil { writeOut(format("error: {}\n", lerr)) }
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "bt" or cmd == "trace"
+		{
+			pcs = self.cpu.backtrace()
+			if len(pcs) == 0 { writeOut("no executed instructions yet\n") }
+			else
+			{
+				for p = pcs
+				{
+					text, _ = self.disasmOne(p)
+					writeOut("  " + text + "\n")
+				}
+			}
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "l" or cmd == "load"
+		{
+			if len(fields) < 2 { writeOut("usage: l <file> [addr]\n"); ret true }
+			org = self.defaultOrg
+			if len(fields) >= 3
+			{
+				v, err = parseNum(fields[2])
+				if err != nil or v < 0 { writeOut("invalid address\n"); ret true }
+				org = uint32(v) & vm.AddrMask
+			}
+			n, err = loadProgramFile(self.cpu, fields[1], org)
+			if err != nil { writeOut(format("load error: {}\n", err)); ret true }
+			self.lastFile = fields[1]
+			self.defaultOrg = org
+			self.cpu.pc = org
+			self.cpu.halted = false
+			self.cpu.haltReason = vm.HaltReason.None
+			writeOut(format("loaded {} bytes from '{}' at ${:06X}\n", n, fields[1], org))
+			self.printCurrentInst()
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "snap" or cmd == "save"
+		{
+			name = "default"
+			if len(fields) >= 2 { name = fields[1] }
+			self.cpu.saveSnapshot(name)
+			writeOut("snapshot '" + name + "' saved\n")
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "restore"
+		{
+			name = "default"
+			if len(fields) >= 2 { name = fields[1] }
+			if self.cpu.restoreSnapshot(name)
+			{
+				writeOut("snapshot '" + name + "' restored\n")
+				self.printCurrentInst()
+			}
+			else
+			{
+				writeOut("unknown snapshot: " + name + "\n")
+			}
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "fake"
+		{
+			if len(fields) == 1
+			{
+				if len(self.cpu.mem.fakes) == 0 { writeOut("no custom fake addresses\n") }
+				else
+				{
+					for a, e = self.cpu.mem.fakes
+					{
+						ks = "const"
+						if e.kind == vm.FakeKind.Counter { ks = "counter" }
+						writeOut(format("  ${:06X} = ${:08X} ({})\n", a, e.value, ks))
+					}
+				}
+				self.lastCmd = ""
+				ret true
+			}
+			if len(fields) < 3 { writeOut("usage: fake <addr> <val|counter>\n"); ret true }
+			err = applyFakeSpecs(self.cpu, fields[1] + "=" + fields[2])
+			if err != nil { writeOut(format("error: {}\n", err)) }
+			else { writeOut("fake address registered\n") }
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "unfake"
+		{
+			if len(fields) < 2 { writeOut("usage: unfake <addr>\n"); ret true }
+			addr, err = parseNum(fields[1])
+			if err != nil or addr < 0 { writeOut("invalid address\n"); ret true }
+			if self.cpu.mem.removeFake(uint32(addr)) { writeOut("fake address removed\n") }
+			else { writeOut("no fake at that address\n") }
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "reset"
+		{
+			org = self.defaultOrg
+			if len(fields) >= 2
+			{
+				v, err = parseNum(fields[1])
+				if err != nil or v < 0 { writeOut("invalid address\n"); ret true }
+				org = uint32(v) & vm.AddrMask
+			}
+			self.cpu.reset(org, self.cpu.defaultStackPtr())
+			writeOut(format("CPU reset (PC=${:06X}, SP=${:06X})\n", self.cpu.pc, self.cpu.a[7]))
+			self.printCurrentInst()
+			self.lastCmd = ""
+			ret true
+		}
+
+		if cmd == "info"
+		{
+			writeOut(format("RAM: {} bytes | PC: ${:06X} | Steps: {} | Breakpoints: {} | Watchpoints: {} | Amiga preset: {}\n",
+				self.cpu.mem.size(), self.cpu.pc, self.cpu.steps, len(self.cpu.breakpoints), len(self.cpu.mem.watchpoints), self.cpu.mem.amigaPreset))
+			self.lastCmd = ""
+			ret true
+		}
+
+		writeOut("unknown command '" + cmd + "' (type 'help' for commands)\n")
+		self.lastCmd = ""
+		ret true
+	}
+
+	fn run()
+	{
+		writeOut(format("run68 MC68000 monitor ({} KiB RAM, type 'help' for commands)\n", self.cpu.mem.size() / 1024))
+		if self.lastFile != "" { self.printCurrentInst() }
+		for
+		{
+			prompt = format("68k ${:06X}> ", self.cpu.pc)
+			line, ok = self.reader.readLine(prompt)
+			if !ok { break }
+			if !self.execCommand(line) { break }
+		}
+	}
+}

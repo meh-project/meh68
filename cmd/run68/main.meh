@@ -81,7 +81,9 @@ fn main()
 
 		if opt.getBool("repl") or prog == ""
 		{
-			ret error("interactive REPL mode is not wired yet")
+			dbg = new Debugger(cpu, org, prog, maxSteps)
+			dbg.run()
+			ret nil
 		}
 
 		reason = cpu.run(maxSteps)
