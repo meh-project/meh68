@@ -17,9 +17,96 @@ class ExprParser
 		}
 	}
 
+	fn parseExpr() int64, error
+	{
+		ret self.parseBitOr()
+	}
+
+	fn parseBitOr() int64, error
+	{
+		val, err = self.parseBitXor()
+		if err != nil { ret 0, err }
+		for
+		{
+			self.skipSpaces()
+			if self.pos >= len(self.src) or self.src[self.pos] != byte(124) { break }
+			self.pos += 1
+			rhs, rerr = self.parseBitXor()
+			if rerr != nil { ret 0, rerr }
+			val |= rhs
+		}
+		ret val, nil
+	}
+
+	fn parseBitXor() int64, error
+	{
+		val, err = self.parseBitAnd()
+		if err != nil { ret 0, err }
+		for
+		{
+			self.skipSpaces()
+			if self.pos >= len(self.src) or self.src[self.pos] != byte(94) { break }
+			self.pos += 1
+			rhs, rerr = self.parseBitAnd()
+			if rerr != nil { ret 0, rerr }
+			val ^= rhs
+		}
+		ret val, nil
+	}
+
+	fn parseBitAnd() int64, error
+	{
+		val, err = self.parseShift()
+		if err != nil { ret 0, err }
+		for
+		{
+			self.skipSpaces()
+			if self.pos >= len(self.src) or self.src[self.pos] != byte(38) { break }
+			self.pos += 1
+			rhs, rerr = self.parseShift()
+			if rerr != nil { ret 0, rerr }
+			val &= rhs
+		}
+		ret val, nil
+	}
+
+	fn parseShift() int64, error
+	{
+		val, err = self.parseAddSub()
+		if err != nil { ret 0, err }
+		for
+		{
+			self.skipSpaces()
+			if self.pos + 1 >= len(self.src) { break }
+			c0 = self.src[self.pos]
+			c1 = self.src[self.pos + 1]
+			if c0 == byte(60) and c1 == byte(60)
+			{
+				self.pos += 2
+				rhs, rerr = self.parseAddSub()
+				if rerr != nil { ret 0, rerr }
+				if rhs < 0 or rhs >= 64 { ret 0, error("shift count out of range: " + self.src) }
+				val = val << rhs
+			}
+			else if c0 == byte(62) and c1 == byte(62)
+			{
+				self.pos += 2
+				rhs, rerr = self.parseAddSub()
+				if rerr != nil { ret 0, rerr }
+				if rhs < 0 or rhs >= 64 { ret 0, error("shift count out of range: " + self.src) }
+				val = val >> rhs
+			}
+			else
+			{
+				break
+			}
+		}
+		ret val, nil
+	}
+
 	fn parseAddSub() int64, error
 	{
-		val, err = self.parseUnary()
+		val, err = self.parseMulDiv()
 		if err != nil { ret 0, err }
 		for
 		{
@@ -28,10 +115,41 @@ class ExprParser
 			op = self.src[self.pos]
 			if op != byte(43) and op != byte(45) { break }
 			self.pos += 1
-			rhs, rerr = self.parseUnary()
+			rhs, rerr = self.parseMulDiv()
 			if rerr != nil { ret 0, rerr }
 			if op == byte(43) { val += rhs }
 			else { val -= rhs }
+		}
+		ret val, nil
+	}
+
+	fn parseMulDiv() int64, error
+	{
+		val, err = self.parseUnary()
+		if err != nil { ret 0, err }
+		for
+		{
+			self.skipSpaces()
+			if self.pos >= len(self.src) { break }
+			op = self.src[self.pos]
+			if op != byte(42) and op != byte(47) and op != byte(37) { break }
+			self.pos += 1
+			rhs, rerr = self.parseUnary()
+			if rerr != nil { ret 0, rerr }
+			if op == byte(42)
+			{
+				val *= rhs
+			}
+			else if op == byte(47)
+			{
+				if rhs == 0 { ret 0, error("division by zero in expression: " + self.src) }
+				val /= rhs
+			}
+			else
+			{
+				if rhs == 0 { ret 0, error("modulo by zero in expression: " + self.src) }
+				val %= rhs
+			}
 		}
 		ret val, nil
 	}
@@ -42,6 +160,13 @@ class ExprParser
 		if self.pos >= len(self.src)
 		{
 			ret 0, error("unexpected end of expression: " + self.src)
+		}
+		if self.src[self.pos] == byte(126)
+		{
+			self.pos += 1
+			val, err = self.parseUnary()
+			if err != nil { ret 0, err }
+			ret val ^ -1, nil
 		}
 		neg = false
 		if self.src[self.pos] == byte(45)
@@ -126,6 +251,26 @@ class ExprParser
 			ret 0, error("unexpected end of expression: " + self.src)
 		}
 		ch = self.src[self.pos]
+
+		if ch == byte(40)
+		{
+			if self.depth > 32
+			{
+				ret 0, error("expression nesting too deep: " + self.src)
+			}
+			self.pos += 1
+			self.depth += 1
+			val, err = self.parseExpr()
+			self.depth -= 1
+			if err != nil { ret 0, err }
+			self.skipSpaces()
+			if self.pos >= len(self.src) or self.src[self.pos] != byte(41)
+			{
+				ret 0, error("missing closing parenthesis in expression: " + self.src)
+			}
+			self.pos += 1
+			ret val, nil
+		}
 
 		if ch == byte(39)
 		{
@@ -278,7 +423,7 @@ extend class Assembler
 		p.pos = 0
 		p.depth = depth
 
-		val, err = p.parseAddSub()
+		val, err = p.parseExpr()
 		if err != nil { ret 0, err }
 		p.skipSpaces()
 		if p.pos != len(p.src)

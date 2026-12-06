@@ -475,6 +475,11 @@ fn testTwoPassLayoutAndExpressions(t:test.Tester)
 	checkBase(t, "LeadingOrgAfterLabelPads", "start:\norg $1004\nnop", 0x1000, "000000004e71")
 	checkBase(t, "BareSubtractionExpression", "start: nop\nend: move.w end-start,d0", 0x1000, "4e7130380002")
 	checkBase(t, "BranchAndDbccExpressions", "DEST_ADDR equ $1008\nbra target+2\ndbra d0,DEST_ADDR\ntarget: nop\nnop\nrts", 0x1000, "600651c800044e714e714e75")
+	checkBase(t, "ParenAndOperatorPrecedence", "start: nop\nend: nop\nVAL equ (1+2)*3\nMASK equ (1<<4)|3\nNEG equ -(end-start)\nmove.w #VAL,d0\nmove.w #MASK,d1\nmove.w #NEG,d2\nmove.w #(~0&$ff),d3", 0x1000, "4e714e71303c0009323c0013343cfffe363c00ff")
+	checkPadded(t, "bra target\norg 128\ntarget: nop", 130, "607e", "4e71")
+	checkPadded(t, "bra target\norg 130\ntarget: nop", 132, "60000080", "4e71")
+	checkPadded(t, "target: nop\norg 126\nbra target", 128, "4e71", "6080")
+	checkPadded(t, "target: nop\norg 128\nbra target", 132, "4e71", "6000ff7e")
 
 	for src = [
 		"foo: nop\nfoo: nop",
@@ -494,7 +499,9 @@ fn testTwoPassLayoutAndExpressions(t:test.Tester)
 		"org $1000\nnop\norg $0FFE\nnop",
 		"nop\norg $02000000\nnop",
 		"ds.b $02000000",
-		"ds.l $00400001"
+		"ds.l $00400001",
+		"move.w #(1/0),d0",
+		"move.w #(1+2,d0"
 	]
 	{
 		reject(t, src)

@@ -39,7 +39,7 @@ extend class Assembler
 		}
 	}
 
-	fn getSizeBra(n:Node, pc:int64, allowLatch:bool) int64
+	fn getSizeBra(n:Node, pc:int64, pass:int64) int64
 	{
 		if n.mnemonic.size == m68k.Size.Byte
 		{
@@ -70,7 +70,7 @@ extend class Assembler
 		offset = target - (pc + 2)
 		if offset == 0
 		{
-			if allowLatch { n.forceLong = true }
+			if pass > 0 { n.forceLong = true }
 			ret 4
 		}
 		if n.forceLong
@@ -79,6 +79,11 @@ extend class Assembler
 		}
 		if offset >= -128 and offset <= 127
 		{
+			if pass >= 4 and n.size == 4
+			{
+				n.forceLong = true
+				ret 4
+			}
 			ret 2
 		}
 		ret 4

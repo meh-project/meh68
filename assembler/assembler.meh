@@ -297,7 +297,7 @@ extend class Assembler
 					verr = self.validateInstruction(n.mnemonic, n.operands)
 					if verr != nil { ret false, verr }
 					if strings.HasPrefix(n.mnemonic.value, "db") { size = 4 }
-					else { size = self.getSizeBra(n, pc, pass > 0) }
+					else { size = self.getSizeBra(n, pc, pass) }
 				}
 				else
 				{

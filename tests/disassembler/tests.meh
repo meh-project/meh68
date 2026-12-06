@@ -333,4 +333,11 @@ fn testControlFlowReachability(t:test.Tester)
 	if err != nil { t.fail("jsr pc-rel disassemble error: " + format("{}", err)); ret }
 	t.expect(strings.Contains(out, "sub_0006:"), "pc-relative jsr target should be labelled as subroutine")
 	t.expect(strings.Contains(out, "jsr      sub_0006(pc)"), "pc-relative jsr operand should reference subroutine label")
+
+	// Truncated extension word and odd-length tail must not stall pc.
+	truncTail:[]byte = [0x4E, 0x71, 0x20, 0x3C, 0x12]
+	out, err = disassembler.Disassemble(truncTail)
+	if err != nil { t.fail("truncated tail disassemble error: " + format("{}", err)); ret }
+	t.expect(strings.Contains(out, "nop"), "valid prefix before truncated tail should decode")
+	t.expect(strings.Contains(out, "dc.b"), "odd truncated tail should emit data cleanly")
 }

@@ -101,6 +101,10 @@ fn Disassemble(code:[]byte) string, error
 		op = m68k.ReadU16(code, pc)
 		extensions = code[pc + 2:len(code)]
 		mn, ops, used = decode(op, 0, extensions)
+		if used < 0
+		{
+			used = 0
+		}
 		inst = new Instruction
 		inst.address = addr
 		inst.op = op
@@ -156,7 +160,7 @@ fn Disassemble(code:[]byte) string, error
 		}
 
 		inst, exists = instructions[addr]
-		if !exists or isTruncatedOperands(inst.operands)
+		if !exists or inst.size <= 0 or int64(addr) + inst.size > int64(len(code)) or isTruncatedOperands(inst.operands)
 		{
 			continue
 		}
@@ -227,7 +231,7 @@ fn Disassemble(code:[]byte) string, error
 	for scanPC < totalLen
 	{
 		ci, cok = instructions[uint32(scanPC)]
-		if !cok or !ci.isCode
+		if !cok or !ci.isCode or ci.size <= 0 or scanPC + ci.size > totalLen
 		{
 			scanPC += 1
 			continue
@@ -272,7 +276,7 @@ fn Disassemble(code:[]byte) string, error
 		}
 
 		inst, exists = instructions[uint32(pc)]
-		if !exists or !inst.isCode
+		if !exists or !inst.isCode or inst.size <= 0 or pc + inst.size > totalLen
 		{
 			dataStart = pc
 			dataEnd = dataStart

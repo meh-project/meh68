@@ -55,6 +55,8 @@ dist=$root/dist
 mkdir -p "$dist"
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/meh68-package.XXXXXX")
+out_stage=$tmp/dist
+mkdir -p "$out_stage"
 cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -97,10 +99,10 @@ package_tarball()
 	stage=$tmp/$os-$arch
 	echo "package: $os/$arch: building" >&2
 	build_binaries "$triple" "$stage/$folder" "" "$@"
-	archive=$dist/$project-$version-$os-$arch.tgz
+	archive=$out_stage/$project-$version-$os-$arch.tgz
 	tar -czf "$tmp/$os-$arch.tgz" -C "$stage" "$folder"
 	mv -f "$tmp/$os-$arch.tgz" "$archive"
-	echo "package: $os/$arch: $archive" >&2
+	echo "package: $os/$arch: $dist/$project-$version-$os-$arch.tgz" >&2
 }
 
 package_windows_zip()
@@ -108,10 +110,10 @@ package_windows_zip()
 	stage=$tmp/windows-x86_64
 	echo "package: windows/x86_64: building" >&2
 	build_binaries "windows/amd64" "$stage/$folder" ".exe"
-	archive=$dist/$project-$version-windows-x86_64.zip
+	archive=$out_stage/$project-$version-windows-x86_64.zip
 	( cd "$stage" && zip -qr "$tmp/windows-x86_64.zip" "$folder" )
 	mv -f "$tmp/windows-x86_64.zip" "$archive"
-	echo "package: windows/x86_64: $archive" >&2
+	echo "package: windows/x86_64: $dist/$project-$version-windows-x86_64.zip" >&2
 }
 
 package_macos_pkg()
@@ -128,6 +130,12 @@ package_macos_pkg()
 	if [ -n "${MEH_SIGNING_IDENTITY:-}" ] && [ -n "${MEH_INSTALLER_IDENTITY:-}" ]; then
 		signed=yes
 		codesign --force --options runtime --timestamp --sign "$MEH_SIGNING_IDENTITY" "$pkg_root/asm68" "$pkg_root/dis68"
+	elif [ -n "${MEH_SIGNING_IDENTITY:-}" ] || [ -n "${MEH_INSTALLER_IDENTITY:-}" ]; then
+		echo "error: set both MEH_SIGNING_IDENTITY and MEH_INSTALLER_IDENTITY to sign macOS installers" >&2
+		exit 1
+	elif [ -n "${MEH_NOTARY_PROFILE:-}" ]; then
+		echo "error: MEH_NOTARY_PROFILE requires MEH_SIGNING_IDENTITY and MEH_INSTALLER_IDENTITY" >&2
+		exit 1
 	fi
 
 	sed -e "s/@VERSION@/$version/g" -e "s/@ARCH@/$arch/g" \
@@ -140,14 +148,18 @@ package_macos_pkg()
 		--version "$version" \
 		"$work/meh68.pkg" >/dev/null
 
-	output=$dist/$project-$version-darwin-$arch.pkg
+	output=$out_stage/$project-$version-darwin-$arch.pkg
 	if [ "$signed" = yes ]; then
 		productbuild --distribution "$work/Distribution" \
 			--package-path "$work" \
 			--sign "$MEH_INSTALLER_IDENTITY" \
 			"$work/product.pkg" >/dev/null
 		if [ -n "${MEH_NOTARY_PROFILE:-}" ]; then
-			xcrun notarytool submit "$work/product.pkg" --keychain-profile "$MEH_NOTARY_PROFILE" --wait
+			xcrun notarytool submit "$work/product.pkg" --keychain-profile "$MEH_NOTARY_PROFILE" --wait --output-format plist > "$work/notary.plist"
+			if [ "$(plutil -extract status raw "$work/notary.plist")" != Accepted ]; then
+				echo "error: Apple notarisation did not return Accepted for darwin/$arch" >&2
+				exit 1
+			fi
 			xcrun stapler staple "$work/product.pkg"
 		fi
 	else
@@ -156,7 +168,7 @@ package_macos_pkg()
 			"$work/product.pkg" >/dev/null
 	fi
 	mv -f "$work/product.pkg" "$output"
-	echo "package: darwin/$arch pkg: $output" >&2
+	echo "package: darwin/$arch pkg: $dist/$project-$version-darwin-$arch.pkg" >&2
 }
 
 echo "package: building $project $version (from $tag)" >&2
@@ -193,5 +205,9 @@ if [ "$(uname -s)" = Darwin ]; then
 else
 	echo "package: skipping macOS .pkg installers on non-Darwin host" >&2
 fi
+
+for artifact in "$out_stage"/*; do
+	mv -f "$artifact" "$dist/"
+done
 
 echo "package: done — outputs in $dist" >&2
