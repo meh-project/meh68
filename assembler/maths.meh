@@ -140,7 +140,7 @@ extend class Assembler
 
 			immExt = src.extensionWords
 
-			ret encodeWords(opword, immExt, ext), nil
+			ret encodeWords2(opword, immExt, ext), nil
 		}
 
 

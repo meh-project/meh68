@@ -1,0 +1,197 @@
+#!/bin/sh
+set -eu
+export COPYFILE_DISABLE=1
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+project=meh68
+
+usage()
+{
+	echo 'usage: package [-h|--help]'
+	echo '  Builds release archives and macOS installers into dist/.'
+	echo '  Optional signing env vars: MEH_SIGNING_IDENTITY, MEH_INSTALLER_IDENTITY, MEH_NOTARY_PROFILE.'
+}
+
+while [ "$#" -gt 0 ]; do
+	case $1 in
+	-h|--help) usage; exit 0 ;;
+	*) usage >&2; exit 2 ;;
+	esac
+	shift
+done
+
+if [ -n "${MEHC:-}" ]; then
+	mehc=$MEHC
+else
+	mehc=$(command -v mehc 2>/dev/null) || {
+		echo "error: no mehc compiler found; set MEHC or add mehc to PATH" >&2
+		exit 1
+	}
+fi
+case $mehc in
+/*) ;;
+*) mehc=$(CDPATH= cd -- "$(dirname -- "$mehc")" && pwd)/$(basename -- "$mehc") ;;
+esac
+[ -x "$mehc" ] || {
+	echo "error: mehc compiler is not executable: $mehc" >&2
+	exit 1
+}
+
+for tool in git tar zip; do
+	command -v "$tool" >/dev/null 2>&1 || {
+		echo "error: packaging requires $tool" >&2
+		exit 1
+	}
+done
+
+tag=$(git -C "$root" tag --merged HEAD --sort=-v:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+/ {print; exit}')
+if [ -z "$tag" ]; then
+	echo "error: no v* release tag found on HEAD" >&2
+	exit 1
+fi
+version=${tag#v}
+folder=$project-$version
+dist=$root/dist
+mkdir -p "$dist"
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/meh68-package.XXXXXX")
+cleanup() { rm -rf "$tmp"; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+ensure_sysroot()
+{
+	tool_name=$1
+	path=$("$mehc" tool status --path "$tool_name" 2>/dev/null) || path=
+	if [ -z "$path" ] || [ ! -d "$path" ]; then
+		echo "package: installing $tool_name" >&2
+		"$mehc" tool install "$tool_name"
+		path=$("$mehc" tool status --path "$tool_name" 2>/dev/null) || path=
+	fi
+	if [ -z "$path" ] || [ ! -d "$path" ]; then
+		echo "error: could not resolve sysroot for $tool_name" >&2
+		exit 1
+	fi
+	printf '%s\n' "$path"
+}
+
+build_binaries()
+{
+	target=$1
+	out_dir=$2
+	exe=$3
+	shift 3
+	mkdir -p "$out_dir"
+	"$mehc" build "$root/cmd/asm68" --static-runtime --static-stdlib --force -T "$target" "$@" -o "$out_dir/asm68$exe"
+	"$mehc" build "$root/cmd/dis68" --static-runtime --static-stdlib --force -T "$target" "$@" -o "$out_dir/dis68$exe"
+}
+
+package_tarball()
+{
+	os=$1
+	arch=$2
+	triple=$3
+	shift 3
+	stage=$tmp/$os-$arch
+	echo "package: $os/$arch: building" >&2
+	build_binaries "$triple" "$stage/$folder" "" "$@"
+	archive=$dist/$project-$version-$os-$arch.tgz
+	tar -czf "$tmp/$os-$arch.tgz" -C "$stage" "$folder"
+	mv -f "$tmp/$os-$arch.tgz" "$archive"
+	echo "package: $os/$arch: $archive" >&2
+}
+
+package_windows_zip()
+{
+	stage=$tmp/windows-x86_64
+	echo "package: windows/x86_64: building" >&2
+	build_binaries "windows/amd64" "$stage/$folder" ".exe"
+	archive=$dist/$project-$version-windows-x86_64.zip
+	( cd "$stage" && zip -qr "$tmp/windows-x86_64.zip" "$folder" )
+	mv -f "$tmp/windows-x86_64.zip" "$archive"
+	echo "package: windows/x86_64: $archive" >&2
+}
+
+package_macos_pkg()
+{
+	arch=$1
+	src_dir=$tmp/darwin-$arch/$folder
+	work=$tmp/pkg-$arch
+	pkg_root=$work/root/usr/local/bin
+	mkdir -p "$pkg_root"
+	install -m 755 "$src_dir/asm68" "$pkg_root/asm68"
+	install -m 755 "$src_dir/dis68" "$pkg_root/dis68"
+
+	signed=no
+	if [ -n "${MEH_SIGNING_IDENTITY:-}" ] && [ -n "${MEH_INSTALLER_IDENTITY:-}" ]; then
+		signed=yes
+		codesign --force --options runtime --timestamp --sign "$MEH_SIGNING_IDENTITY" "$pkg_root/asm68" "$pkg_root/dis68"
+	fi
+
+	sed -e "s/@VERSION@/$version/g" -e "s/@ARCH@/$arch/g" \
+		"$root/scripts/installer/distribution.xml" > "$work/Distribution"
+
+	pkgbuild --root "$work/root" \
+		--ownership recommended \
+		--install-location / \
+		--identifier se.meh.meh68 \
+		--version "$version" \
+		"$work/meh68.pkg" >/dev/null
+
+	output=$dist/$project-$version-darwin-$arch.pkg
+	if [ "$signed" = yes ]; then
+		productbuild --distribution "$work/Distribution" \
+			--package-path "$work" \
+			--sign "$MEH_INSTALLER_IDENTITY" \
+			"$work/product.pkg" >/dev/null
+		if [ -n "${MEH_NOTARY_PROFILE:-}" ]; then
+			xcrun notarytool submit "$work/product.pkg" --keychain-profile "$MEH_NOTARY_PROFILE" --wait
+			xcrun stapler staple "$work/product.pkg"
+		fi
+	else
+		productbuild --distribution "$work/Distribution" \
+			--package-path "$work" \
+			"$work/product.pkg" >/dev/null
+	fi
+	mv -f "$work/product.pkg" "$output"
+	echo "package: darwin/$arch pkg: $output" >&2
+}
+
+echo "package: building $project $version (from $tag)" >&2
+
+# macOS (arm64 + x86_64)
+package_tarball darwin arm64 darwin/arm64 --macos-version 15.0
+package_tarball darwin x86_64 darwin/x86_64 --macos-version 15.0
+
+# Linux (arm64 + x86_64, musl)
+linux_arm64_sysroot=$(ensure_sysroot toolchain.aarch64-linux-musl)
+package_tarball linux arm64 aarch64-unknown-linux-musl --sysroot "$linux_arm64_sysroot"
+linux_x86_64_sysroot=$(ensure_sysroot toolchain.x86_64-linux-musl)
+package_tarball linux x86_64 x86_64-unknown-linux-musl --sysroot "$linux_x86_64_sysroot"
+
+# FreeBSD (arm64 + x86_64)
+freebsd_arm64_sysroot=$(ensure_sysroot toolchain.freebsd-arm64)
+package_tarball freebsd arm64 freebsd/arm64 --sysroot "$freebsd_arm64_sysroot"
+freebsd_x86_64_sysroot=$(ensure_sysroot toolchain.freebsd-amd64)
+package_tarball freebsd x86_64 freebsd/x86_64 --sysroot "$freebsd_x86_64_sysroot"
+
+# Windows (x86_64)
+package_windows_zip
+
+# macOS installers (arm64 + x86_64)
+if [ "$(uname -s)" = Darwin ]; then
+	for tool in pkgbuild productbuild; do
+		command -v "$tool" >/dev/null 2>&1 || {
+			echo "error: macOS installer packaging requires $tool" >&2
+			exit 1
+		}
+	done
+	package_macos_pkg arm64
+	package_macos_pkg x86_64
+else
+	echo "package: skipping macOS .pkg installers on non-Darwin host" >&2
+fi
+
+echo "package: done — outputs in $dist" >&2

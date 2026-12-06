@@ -10,12 +10,12 @@ struct DcToken
 
 fn getElementSize(directive:string) int64
 {
-	ret match strings.ToLower(strings.TrimPrefix(directive, "."))
+	match strings.ToLower(strings.TrimPrefix(directive, "."))
 	{
-		"dc.b", "ds.b", "dcb", "dsb": 1
-		"dc.w", "ds.w", "dcw", "dsw": 2
-		"dc.l", "ds.l", "dcl", "dsl": 4
-		?: 1
+		case "dc.b", "ds.b", "dcb", "dsb": ret 1
+		case "dc.w", "ds.w", "dcw", "dsw": ret 2
+		case "dc.l", "ds.l", "dcl", "dsl": ret 4
+		default: ret 1
 	}
 }
 

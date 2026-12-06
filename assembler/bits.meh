@@ -4,17 +4,17 @@
 
 fn shiftRotateType(name:string) int64
 {
-	ret match name
+	match name
 	{
-		"asr": 0x0000
-		"asl": 0x0100
-		"lsr": 0x0008
-		"lsl": 0x0108
-		"ror": 0x0018
-		"rol": 0x0118
-		"roxr": 0x0010
-		"roxl": 0x0110
-		?: 0
+		case "asr": ret 0x0000
+		case "asl": ret 0x0100
+		case "lsr": ret 0x0008
+		case "lsl": ret 0x0108
+		case "ror": ret 0x0018
+		case "rol": ret 0x0118
+		case "roxr": ret 0x0010
+		case "roxl": ret 0x0110
+		default: ret 0
 	}
 }
 
@@ -146,7 +146,7 @@ extend class Assembler
 			bitNum = val
 			ext = [uint16(bitNum & m68k.ByteMask)]
 
-			ret encodeWords(opword, ext, eaExt), nil
+			ret encodeWords2(opword, ext, eaExt), nil
 		}
 
 		if src.mode != m68k.ModeData

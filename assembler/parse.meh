@@ -135,31 +135,40 @@ fn normaliseSP(s:string) string
 	ret str(out)
 }
 
-fn parseIndexPart(s:string) byte, int64, byte, bool
+fn parseIndexPart(s:string) int64, bool
 {
 	if len(s) != 4
 	{
-		ret 0, 0, 0, false
+		ret 0, false
 	}
 	c = s[0] | 0x20
 	if c != byte(100) and c != byte(97)
 	{
-		ret 0, 0, 0, false
+		ret 0, false
 	}
 	if s[1] < byte(48) or s[1] > byte(55)
 	{
-		ret 0, 0, 0, false
+		ret 0, false
 	}
 	if s[2] != byte(46)
 	{
-		ret 0, 0, 0, false
+		ret 0, false
 	}
 	sz = s[3] | 0x20
 	if sz != byte(119) and sz != byte(108)
 	{
-		ret 0, 0, 0, false
+		ret 0, false
 	}
-	ret c, int64(s[1] - byte(48)), sz, true
+	ext = int64(s[1] - byte(48)) << 12
+	if c == byte(97)
+	{
+		ext |= int64(m68k.SignBit16)
+	}
+	if sz == byte(108)
+	{
+		ext |= int64(m68k.BitManipulationStatic)
+	}
+	ret ext, true
 }
 
 fn parseRadix(s:string, base:int64) int64, bool
@@ -329,20 +338,20 @@ extend class Assembler
 
 		if isAddrReg(first)
 		{
-			kind, xn, szc, ok = parseIndexPart(second)
+			extBits, ok = parseIndexPart(second)
 			if ok
 			{
-				op, err = self.parseAddressIndex(s, prefix, regNum(first), kind, xn, szc)
+				op, err = self.parseAddressIndex(s, prefix, regNum(first), extBits)
 				ret op, true, err
 			}
 		}
 
 		if first == "pc"
 		{
-			kind, xn, szc, ok = parseIndexPart(second)
+			extBits, ok = parseIndexPart(second)
 			if ok
 			{
-				op, err = self.parsePCRelIndex(s, prefix, kind, xn, szc)
+				op, err = self.parsePCRelIndex(s, prefix, extBits)
 				ret op, true, err
 			}
 		}
@@ -601,7 +610,7 @@ extend class Assembler
 		ret op, true, nil
 	}
 
-	fn parseAddressIndex(raw:string, prefix:string, an:int64, kind:byte, xn:int64, szc:byte) Operand, error
+	fn parseAddressIndex(raw:string, prefix:string, an:int64, extBits:int64) Operand, error
 	{
 		op = newOperand(raw)
 		op.mode = m68k.ModeAddrIndex
@@ -629,21 +638,12 @@ extend class Assembler
 			}
 		}
 
-		ext = disp & m68k.ByteMask
-		ext |= (xn << 12)
-		if kind == byte(97)
-		{
-			ext |= int64(m68k.SignBit16)
-		}
-		if szc == byte(108)
-		{
-			ext |= int64(m68k.BitManipulationStatic)
-		}
+		ext = (disp & m68k.ByteMask) | extBits
 		op.extensionWords = [uint16(ext)]
 		ret op, nil
 	}
 
-	fn parsePCRelIndex(raw:string, prefix:string, kind:byte, xn:int64, szc:byte) Operand, error
+	fn parsePCRelIndex(raw:string, prefix:string, extBits:int64) Operand, error
 	{
 		op = newOperand(raw)
 		op.mode = m68k.ModeOther
@@ -665,16 +665,7 @@ extend class Assembler
 			}
 		}
 
-		ext = disp & m68k.ByteMask
-		ext |= (xn << 12)
-		if kind == byte(97)
-		{
-			ext |= int64(m68k.SignBit16)
-		}
-		if szc == byte(108)
-		{
-			ext |= int64(m68k.BitManipulationStatic)
-		}
+		ext = (disp & m68k.ByteMask) | extBits
 		op.extensionWords = [uint16(ext)]
 		ret op, nil
 	}

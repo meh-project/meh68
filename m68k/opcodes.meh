@@ -106,11 +106,13 @@ fn IsBranchMnemonic(name:string) bool
 	{
 		base = name[:idx]
 	}
-	ret match base
+	match base
 	{
-		"bra", "bsr", "bhi", "bls", "bcc", "bcs", "bne", "beq",
-			"bvc", "bvs", "bpl", "bmi", "bge", "blt", "bgt", "ble": true
-		?: strings.HasPrefix(base, "db")
+		case "bra", "bsr", "bhi", "bls", "bcc", "bcs", "bne", "beq",
+			"bvc", "bvs", "bpl", "bmi", "bge", "blt", "bgt", "ble":
+			ret true
+		default:
+			ret strings.HasPrefix(base, "db")
 	}
 }
 

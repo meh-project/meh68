@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+	<title>meh68 @VERSION@</title>
+	<options customize="never" require-scripts="true" rootVolumeOnly="true" hostArchitectures="@ARCH@"/>
+	<domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+	<installation-check script="checkInstall()"/>
+	<volume-check><allowed-os-versions><os-version min="15.0"/></allowed-os-versions></volume-check>
+	<choices-outline><line choice="meh68"/></choices-outline>
+	<choice id="meh68" title="meh68 @VERSION@" visible="false"><pkg-ref id="se.meh.meh68"/></choice>
+	<pkg-ref id="se.meh.meh68" version="@VERSION@" auth="Root">#meh68.pkg</pkg-ref>
+	<script><![CDATA[
+	function checkInstall() {
+		var arm = Number(system.sysctl('hw.optional.arm64')) === 1;
+		if (arm !== ('@ARCH@' === 'arm64')) {
+			my.result.type = 'Fatal';
+			my.result.message = 'This meh68 installer requires a native @ARCH@ Mac.';
+			return false;
+		}
+		var hasAsm = system.files.fileExistsAtPath('/usr/local/bin/asm68');
+		var hasDis = system.files.fileExistsAtPath('/usr/local/bin/dis68');
+		if (!hasAsm && !hasDis) return true;
+
+		var receipt = system.files.plistAtPath('/var/db/receipts/se.meh.meh68.plist');
+		my.result.type = 'Warning';
+		if (receipt && receipt.PackageVersion) {
+			my.result.message = 'Installing meh68 @VERSION@ will overwrite the existing meh68 (' + receipt.PackageVersion + ') in /usr/local/bin. Quit the installer to keep the current version.';
+		} else {
+			my.result.message = 'Installing meh68 @VERSION@ will overwrite existing asm68/dis68 binaries in /usr/local/bin. Quit the installer to keep them.';
+		}
+		return false;
+	}
+	]]></script>
+</installer-gui-script>

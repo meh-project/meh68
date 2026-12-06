@@ -129,6 +129,6 @@ extend class Assembler
 			}
 		}
 
-		ret encodeWords(opword, srcExt, dstExt), nil
+		ret encodeWords2(opword, srcExt, dstExt), nil
 	}
 }

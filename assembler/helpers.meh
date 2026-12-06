@@ -22,17 +22,29 @@ fn applyAddrSize(opword:int64, size:m68k.Size) int64, error
 	}
 }
 
-// encodeWords returns the opword followed by the extension words from
-// each supplied list, in order.
-fn encodeWords(opword:int64, lists:...[]uint16) []uint16
+// encodeWords returns the opword followed by the supplied extension words.
+fn encodeWords(opword:int64, ext:[]uint16) []uint16
 {
 	words = [uint16(opword)]
-	for list = lists
+	for w = ext
 	{
-		for w = list
-		{
-			words.append(w)
-		}
+		words.append(w)
+	}
+	ret words
+}
+
+// encodeWords2 returns the opword followed by the extension words from
+// both lists, in order.
+fn encodeWords2(opword:int64, ext1:[]uint16, ext2:[]uint16) []uint16
+{
+	words = [uint16(opword)]
+	for w = ext1
+	{
+		words.append(w)
+	}
+	for w = ext2
+	{
+		words.append(w)
 	}
 	ret words
 }

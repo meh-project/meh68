@@ -36,7 +36,7 @@ extend class Assembler
 		}
 		opword |= int64(eaBits)
 
-		ret encodeWords(opword, src.extensionWords, eaExt), nil
+		ret encodeWords2(opword, src.extensionWords, eaExt), nil
 	}
 
 	fn assembleAnd(mn:Mnemonic, operands:[]Operand) []uint16, error
