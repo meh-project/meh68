@@ -1,0 +1,124 @@
+@mod main
+@inc args
+@inc os
+@inc strings
+@inc vm
+
+fn main()
+{
+	root = new args.Command("run68", "Run and debug Motorola MC68000 binaries or assembly source")
+	root.addPos("PROGRAM", "Optional .bin or .asm/.s file to load (omit for REPL)", false)
+	root.addFlag("i", "repl", "Enter interactive Action Replay-style debugger")
+	root.addStr("o", "org", "Program load/entry address (default: $1000)", "$1000")
+	root.addStr("m", "ram", "RAM size in bytes or K/M suffix (default: 1M)", "1M")
+	root.addStrList("r", "reg", "Initial register values, e.g. d0=$10,a0=$2000 (repeatable)")
+	root.addFlag("d", "dec", "Include decimal column for D registers")
+	root.addFlag("b", "bin", "Include binary column for D registers")
+	root.addStr("", "dump", "Dump memory after exit, e.g. $2000:64", "")
+	root.addStrList("", "fake", "Faked addresses, e.g. $bfe001=$ff,$dff006=counter (repeatable)")
+	root.addStr("", "preset", "Hardware stub preset (amiga)", "")
+	root.addStr("", "max-steps", "Maximum instructions in direct run mode (default: 1000000)", "1000000")
+	root.addFlag("", "unaligned", "Allow unaligned word/long memory accesses")
+	root.addFlag("", "no-trap15", "Disable built-in TRAP #15 host I/O")
+
+	root.setHandler(fn (opt:args.ArgParser, _rest:[]string) error
+	{
+		ramSize, rerr = parseSize(opt.getStr("ram"))
+		if rerr != nil { ret rerr }
+		if ramSize < 4096 or ramSize > vm.MaxRAMSize
+		{
+			ret error("RAM size must be between 4K and 16M")
+		}
+
+		orgVal, oerr = parseNum(opt.getStr("org"))
+		if oerr != nil or orgVal < 0 or orgVal >= ramSize
+		{
+			ret error("invalid origin address: " + opt.getStr("org"))
+		}
+		org = uint32(orgVal)
+
+		maxSteps, merr = parseNum(opt.getStr("max-steps"))
+		if merr != nil or maxSteps < 0
+		{
+			ret error("invalid max-steps: " + opt.getStr("max-steps"))
+		}
+
+		cpu = new vm.CPU(ramSize)
+		cpu.mem.allowUnaligned = opt.getBool("unaligned")
+		cpu.hostTrap15 = !opt.getBool("no-trap15")
+		cpu.stdoutEnabled = true
+
+		preset = strings.ToLower(strings.Trim(opt.getStr("preset")))
+		if preset == "amiga"
+		{
+			cpu.mem.amigaPreset = true
+		}
+		else if preset != ""
+		{
+			ret error("unknown preset: " + preset)
+		}
+
+		for fspec = opt.getStrList("fake")
+		{
+			ferr = applyFakeSpecs(cpu, fspec)
+			if ferr != nil { ret ferr }
+		}
+
+		cpu.reset(org, cpu.defaultStackPtr())
+
+		prog = opt.getPosStr("PROGRAM")
+		if prog != ""
+		{
+			_, lerr = loadProgramFile(cpu, prog, org)
+			if lerr != nil { ret lerr }
+		}
+
+		for rspec = opt.getStrList("reg")
+		{
+			regErr = applyRegSpecs(cpu, rspec)
+			if regErr != nil { ret regErr }
+		}
+
+		if opt.getBool("repl") or prog == ""
+		{
+			ret error("interactive REPL mode is not wired yet")
+		}
+
+		reason = cpu.run(maxSteps)
+		if len(cpu.output) > 0
+		{
+			last = cpu.output[len(cpu.output) - 1]
+			if !strings.HasSuffix(last, "\n") { writeOut("\n") }
+		}
+
+		writeOut(vm.FormatRegisters(cpu, opt.getBool("dec"), opt.getBool("bin")) + "\n")
+
+		dumpSpec = strings.Trim(opt.getStr("dump"))
+		if dumpSpec != ""
+		{
+			colon = strings.IndexByte(dumpSpec, byte(58))
+			if colon <= 0 { ret error("expected --dump addr:len, got: " + dumpSpec) }
+			dAddr, daErr = parseNum(dumpSpec[:colon])
+			dLen, dlErr = parseNum(dumpSpec[colon + 1:])
+			if daErr != nil or dlErr != nil or dAddr < 0 or dLen <= 0
+			{
+				ret error("invalid --dump range: " + dumpSpec)
+			}
+			writeOut("\n" + vm.FormatMemory(cpu.mem, uint32(dAddr), dLen, 1) + "\n")
+		}
+
+		if reason == vm.HaltReason.Returned or reason == vm.HaltReason.Stopped or reason == vm.HaltReason.TrapExit
+		{
+			ret nil
+		}
+		ret error(cpu.haltMessage)
+	})
+
+	e = args.RunApp(root, argv)
+	if e != nil
+	{
+		errOut = os.Stderr()
+		_, _ = errOut.writeStr(format("run68: {}\n", e))
+		exit(1)
+	}
+}
