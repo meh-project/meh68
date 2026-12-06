@@ -4,7 +4,7 @@
 
 extend class Assembler
 {
-	fn assembleAddressMode(mn:Mnemonic, operands:[]Operand, pc:int64) []uint16, error
+	fn assembleAddressMode(mn:Mnemonic, operands:[]Operand) []uint16, error
 	{
 		match strings.ToLower(mn.value)
 		{

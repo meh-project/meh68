@@ -68,23 +68,22 @@ extend class Assembler
 				count = 2
 			default:
 			{
-				cond:uint16 = 0
 				ok = false
 				if strings.HasPrefix(v, "db")
 				{
-					cond, ok = m68k.ConditionCode(strings.TrimPrefix(v, "db"))
+					_, ok = m68k.ConditionCode(strings.TrimPrefix(v, "db"))
 					if v == "dbra" { ok = true }
 					allowed = ok and (mn.size == m68k.Size.Invalid or mn.size == m68k.Size.Word)
 				}
 				else if strings.HasPrefix(v, "s")
 				{
-					cond, ok = m68k.ConditionCode(strings.TrimPrefix(v, "s"))
+					_, ok = m68k.ConditionCode(strings.TrimPrefix(v, "s"))
 					count = 1
 					allowed = ok and (mn.size == m68k.Size.Invalid or mn.size == m68k.Size.Byte)
 				}
 				else
 				{
-					cond, ok = m68k.BranchOpcode(v)
+					_, ok = m68k.BranchOpcode(v)
 					count = 1
 					allowed = ok and mn.size != m68k.Size.Long
 				}

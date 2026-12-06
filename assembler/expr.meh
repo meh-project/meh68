@@ -198,8 +198,6 @@ class ExprParser
 			if equOK { ret self.asm.constantValue(expr, self.depth + 1) }
 			labelValue, labelOK = self.asm.labels[key]
 			if labelOK { ret labelValue, nil }
-			sym, symOK = self.asm.symbols[key]
-			if symOK { ret sym, nil }
 			ret 0, error("undefined symbol: " + self.src[start:self.pos])
 		}
 

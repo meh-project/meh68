@@ -5,17 +5,15 @@
 const RegLabel:uint16 = 0xFE
 const RegList:uint16 = 0xFD
 const RegStatus:uint16 = 0xFFFF
+const MaxOutputBytes:int64 = 16777216
 
 class Assembler
 {
-	symbols:map[string]int64
 	equates:map[string]string
 	labels:map[string]int64
-	outputPos:int64
 	baseAddress:int64
 	fn init()
 	{
-		self.symbols = new(map[string]int64)
 		self.equates = new(map[string]string)
 		self.labels = new(map[string]int64)
 	}
@@ -127,7 +125,7 @@ extend class Assembler
 			{
 				ret new([]byte), error("failed to stabilize label addresses after 10 passes")
 			}
-			changed, err = self.runSizingPass(nodes)
+			changed, err = self.runSizingPass(nodes, pass)
 			if err != nil
 			{
 				ret new([]byte), error(format("pass {} failed: {}", pass + 1, err))
@@ -140,7 +138,6 @@ extend class Assembler
 
 		out = new([]byte)
 		pc = baseAddress
-		self.outputPos = 0
 		hasContent = false
 
 		for n = nodes
@@ -162,16 +159,18 @@ extend class Assembler
 					if !hasContent
 					{
 						pc = addr
-						self.outputPos = 0
 						continue
 					}
 					if addr < pc { ret new([]byte), error("org address moves backwards") }
 					gap = addr - pc
+					if gap > MaxOutputBytes or int64(len(out)) + gap > MaxOutputBytes
+					{
+						ret new([]byte), error("org gap exceeds maximum output size")
+					}
 					for gi = 0; gi < gap; gi += 1
 					{
 						out.append(byte(0))
 					}
-					self.outputPos += gap
 					pc = addr
 					continue
 				}
@@ -181,7 +180,6 @@ extend class Assembler
 					if pc % 2 != 0
 					{
 						out.append(byte(0))
-						self.outputPos += 1
 						pc += 1
 					}
 					continue
@@ -191,13 +189,16 @@ extend class Assembler
 				{
 					ret new([]byte), error(format("final generation failed for '{}': {}", n.parts, err2))
 				}
+				if int64(len(out)) + int64(len(bytes)) > MaxOutputBytes
+				{
+					ret new([]byte), error("output size exceeds maximum limit")
+				}
 				for b = bytes
 				{
 					out.append(b)
 				}
 				if len(bytes) > 0
 				{
-					self.outputPos += len(bytes)
 					pc += len(bytes)
 				}
 			}
@@ -216,7 +217,6 @@ extend class Assembler
 					{
 						out.append(b)
 					}
-					self.outputPos += len(bytes)
 					pc += len(bytes)
 				}
 			}
@@ -225,7 +225,7 @@ extend class Assembler
 		ret out, nil
 	}
 
-	fn runSizingPass(nodes:[]Node) bool, error
+	fn runSizingPass(nodes:[]Node, pass:int64) bool, error
 	{
 		pc = self.baseAddress
 		changed = false
@@ -267,6 +267,7 @@ extend class Assembler
 					if addr >= pc
 					{
 						size = addr - pc
+						if size > MaxOutputBytes { ret false, error("org gap exceeds maximum output size") }
 					}
 					if oldSize != size
 					{
@@ -296,7 +297,7 @@ extend class Assembler
 					verr = self.validateInstruction(n.mnemonic, n.operands)
 					if verr != nil { ret false, verr }
 					if strings.HasPrefix(n.mnemonic.value, "db") { size = 4 }
-					else { size = self.getSizeBra(n, pc) }
+					else { size = self.getSizeBra(n, pc, pass > 0) }
 				}
 				else
 				{
@@ -478,7 +479,7 @@ extend class Assembler
 			case "and", "or", "eor", "not", "andi", "ori", "eori":
 				ret self.assembleLogical(n.mnemonic, operands)
 			case "lea", "pea":
-				ret self.assembleAddressMode(n.mnemonic, operands, pc)
+				ret self.assembleAddressMode(n.mnemonic, operands)
 			case "link", "unlk":
 				ret self.assembleStack(n.mnemonic, operands)
 			case "cmp", "cmpa", "cmpi", "cmpm", "tst", "chk":

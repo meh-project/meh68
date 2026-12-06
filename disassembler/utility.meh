@@ -357,6 +357,17 @@ fn isMovemLoadEA(ea:uint16) bool
 	ret mode == 3 or isControlEA(ea)
 }
 
+fn parsePCRelDisp(operands:string) int64, bool
+{
+	if !strings.HasPrefix(operands, "(") or !strings.HasSuffix(operands, ",pc)")
+	{
+		ret 0, false
+	}
+	numStr = operands[1:len(operands) - 4]
+	v, ok = parseInt(numStr)
+	ret v, ok
+}
+
 fn resolvePCRelativeOperands(mn:string, operands:string, instrAddr:int64, labels:map[uint32]int64, limit:int64, collect:bool) string
 {
 	keepExplicitPC = mn == "jmp" or mn == "jsr" or strings.HasPrefix(mn, "btst")
@@ -395,7 +406,11 @@ fn resolvePCRelativeOperands(mn:string, operands:string, instrAddr:int64, labels
 					continue
 				}
 				target = uint32(targetAddress)
-				if collect { labels[target] = int64(LabelType.JumpTarget) }
+				if collect
+				{
+					_, exists = labels[target]
+					if !exists { labels[target] = int64(LabelType.JumpTarget) }
+				}
 				resolvedType, present = labels[target]
 				if present
 				{

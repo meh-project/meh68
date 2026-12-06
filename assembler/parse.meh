@@ -262,17 +262,45 @@ extend class Assembler
 
 		if strings.Contains(s, "/") or strings.Contains(s, "-")
 		{
-			op = newOperand(s)
-			op.mode = m68k.ModeOther
-			op.reg = RegList
 			_, listErr = parseMovemList(s)
-			ret op, listErr
+			if listErr == nil
+			{
+				op = newOperand(s)
+				op.mode = m68k.ModeOther
+				op.reg = RegList
+				ret op, nil
+			}
 		}
 
 		op, ok, err = tryParseBareLabel(s)
 		if ok or err != nil
 		{
 			ret op, err
+		}
+
+		val, cerr = self.parseConstant(s)
+		if cerr == nil
+		{
+			op = newOperand(s)
+			op.mode = m68k.ModeOther
+			if hasIdentifier(s)
+			{
+				op.reg = RegLabel
+				op.label = s
+				ret op, nil
+			}
+			if !fitsValue(val, m68k.Size.Long) { ret op, error("absolute address out of range") }
+			if val >= m68k.BranchDispMin and val <= m68k.BranchDispMax
+			{
+				op.reg = m68k.RegAbsShort
+				op.extensionWords = [uint16(val)]
+			}
+			else
+			{
+				op.reg = m68k.RegAbsLong
+				op.extensionWords = [uint16(val >> 16), uint16(val)]
+			}
+			ret op, nil
 		}
 
 		ret newOperand(""), error("unknown operand format: " + s)

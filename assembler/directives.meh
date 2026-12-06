@@ -82,7 +82,7 @@ extend class Assembler
 				{
 					ret 0, error("invalid count for " + n.parts[0] + ": " + format("{}", err))
 				}
-				if count < 0 or count > 4294967295 / getElementSize(dir) { ret 0, error("reserve count out of range") }
+				if count < 0 or count > MaxOutputBytes / getElementSize(dir) { ret 0, error("reserve count out of range") }
 				ret count * getElementSize(dir), nil
 			}
 			default:
@@ -119,7 +119,7 @@ extend class Assembler
 				{
 					ret new([]byte), error("invalid count for " + n.parts[0] + ": " + format("{}", err))
 				}
-				if count < 0 or count > 4294967295 / getElementSize(dir) { ret new([]byte), error("reserve count out of range") }
+				if count < 0 or count > MaxOutputBytes / getElementSize(dir) { ret new([]byte), error("reserve count out of range") }
 				ret zeroBytes(count * getElementSize(dir)), nil
 			}
 			default:

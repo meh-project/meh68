@@ -310,4 +310,27 @@ fn testChangedDecodeForms(t:test.Tester)
 	checkDecode(t, "address compare long", 0xBFC0, new([]byte), "cmpa.l", "d0,a7")
 	checkDecode(t, "original CPU FF branch", 0x60FF, new([]byte), "bra", "-1")
 	checkDecode(t, "unsigned bit field", 0x0800, [byte(0),byte(255)], "btst", "#255,d0")
+	checkDecode(t, "link negative displacement", 0x4E56, [byte(0xFF), byte(0xE0)], "link", "a6,#-32")
+	checkDecode(t, "link positive displacement", 0x4E56, [byte(0x00), byte(0x10)], "link", "a6,#16")
+}
+
+fn testControlFlowReachability(t:test.Tester)
+{
+	jmpCode:[]byte = [0x4E, 0xF9, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x4E, 0x75]
+	out, err = disassembler.Disassemble(jmpCode)
+	if err != nil { t.fail("jmp disassemble error: " + format("{}", err)); ret }
+	t.expect(strings.Contains(out, "loc_0008:"), "jmp target should be labelled as code")
+	t.expect(strings.Contains(out, "rts"), "jmp target instruction should be decoded")
+
+	bsrCode:[]byte = [0x61, 0x00, 0x00, 0x04, 0x4E, 0x75, 0x4E, 0x75]
+	out, err = disassembler.Disassemble(bsrCode)
+	if err != nil { t.fail("bsr.w disassemble error: " + format("{}", err)); ret }
+	t.expect(strings.Contains(out, "sub_0006:"), "bsr.w target should be labelled as subroutine")
+	t.expect(strings.Contains(out, "bsr.w    sub_0006"), "bsr.w operand should reference subroutine label")
+
+	jsrPCRel:[]byte = [0x4E, 0xBA, 0x00, 0x04, 0x4E, 0x75, 0x4E, 0x75]
+	out, err = disassembler.Disassemble(jsrPCRel)
+	if err != nil { t.fail("jsr pc-rel disassemble error: " + format("{}", err)); ret }
+	t.expect(strings.Contains(out, "sub_0006:"), "pc-relative jsr target should be labelled as subroutine")
+	t.expect(strings.Contains(out, "jsr      sub_0006(pc)"), "pc-relative jsr operand should reference subroutine label")
 }

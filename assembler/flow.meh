@@ -39,7 +39,7 @@ extend class Assembler
 		}
 	}
 
-	fn getSizeBra(n:Node, pc:int64) int64
+	fn getSizeBra(n:Node, pc:int64, allowLatch:bool) int64
 	{
 		if n.mnemonic.size == m68k.Size.Byte
 		{
@@ -54,17 +54,23 @@ extend class Assembler
 			ret 2
 		}
 
-		label = strings.ToLower(strings.Trim(n.operands[0].raw))
+		raw = strings.Trim(n.operands[0].raw)
+		label = strings.ToLower(raw)
 		target, ok = self.labels[label]
 		if !ok
 		{
-			ret 4
+			val, cerr = self.parseConstant(raw)
+			if cerr != nil
+			{
+				ret 4
+			}
+			target = val
 		}
 
 		offset = target - (pc + 2)
 		if offset == 0
 		{
-			n.forceLong = true
+			if allowLatch { n.forceLong = true }
 			ret 4
 		}
 		if n.forceLong
@@ -118,7 +124,8 @@ extend class Assembler
 		{
 			ret new([]uint16), error("branch instruction requires 1 operand")
 		}
-		label = strings.ToLower(strings.Trim(operands[0].raw))
+		raw = strings.Trim(operands[0].raw)
+		label = strings.ToLower(raw)
 
 		baseOpcode, ok = m68k.BranchOpcode(mn.value)
 		if !ok
@@ -129,7 +136,12 @@ extend class Assembler
 		target, found = self.labels[label]
 		if !found
 		{
-			ret new([]uint16), error("undefined label: " + label)
+			val, cerr = self.parseConstant(raw)
+			if cerr != nil
+			{
+				ret new([]uint16), error("undefined label: " + label)
+			}
+			target = val
 		}
 
 		offset = target - (pc + 2)
@@ -211,11 +223,17 @@ extend class Assembler
 		opword |= int64(condCode) << 8
 		opword |= int64(src.reg)
 
-		labelName = strings.ToLower(strings.Trim(dst.raw))
+		raw = strings.Trim(dst.raw)
+		labelName = strings.ToLower(raw)
 		target, found = self.labels[labelName]
 		if !found
 		{
-			ret new([]uint16), error("undefined label '" + labelName + "'")
+			val, cerr = self.parseConstant(raw)
+			if cerr != nil
+			{
+				ret new([]uint16), error("undefined label '" + labelName + "'")
+			}
+			target = val
 		}
 
 		offset = target - (pc + 2)

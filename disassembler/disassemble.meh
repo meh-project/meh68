@@ -167,8 +167,9 @@ fn Disassemble(code:[]byte) string, error
 			q.push(addr + uint32(inst.size))
 		}
 
-		isSubroutineCall = inst.mnemonic == "jsr" or inst.mnemonic == "bsr"
-		if m68k.IsBranchMnemonic(inst.mnemonic) or isSubroutineCall
+		isSubroutineCall = inst.mnemonic == "jsr" or strings.HasPrefix(inst.mnemonic, "bsr")
+		isJump = inst.mnemonic == "jmp"
+		if m68k.IsBranchMnemonic(inst.mnemonic) or isSubroutineCall or isJump
 		{
 			offsetPC = int64(inst.address) + 2
 			target:int64 = -1
@@ -178,7 +179,12 @@ fn Disassemble(code:[]byte) string, error
 				offset = parseBranchOffset(inst.operands)
 				target = offsetPC + offset
 			}
-			else
+			else if (inst.op & m68k.EAMask) == 0x3A
+			{
+				pcDisp, pok = parsePCRelDisp(inst.operands)
+				if pok { target = offsetPC + pcDisp }
+			}
+			else if (inst.op & m68k.EAMask) == 0x38 or (inst.op & m68k.EAMask) == 0x39
 			{
 				a = parseAbsoluteAddress(inst.operands)
 				if a >= 0
@@ -282,7 +288,7 @@ fn Disassemble(code:[]byte) string, error
 			for
 			{
 				splitAt:int64 = 0
-				for addr, lt2 = labelTargets
+				for addr, _ = labelTargets
 				{
 					if int64(addr) > dataStart and int64(addr) < dataEnd
 					{
@@ -299,7 +305,7 @@ fn Disassemble(code:[]byte) string, error
 					break
 				}
 				out.append(analyzeAndFormatData(code[dataStart:splitAt]))
-				lt3, has3 = labelTargets[uint32(splitAt)]
+				lt3, _ = labelTargets[uint32(splitAt)]
 				ln = labelName(splitAt, lt3)
 				if !printedLabels.contains(ln)
 				{
@@ -441,7 +447,7 @@ fn Disassemble(code:[]byte) string, error
 	}
 
 	trailAddrs = new([]int64)
-	for addr, lt5 = labelTargets
+	for addr, _ = labelTargets
 	{
 		if int64(addr) >= totalLen
 		{
@@ -462,7 +468,7 @@ fn Disassemble(code:[]byte) string, error
 	for k = 0; k < len(trailAddrs); k += 1
 	{
 		addr = uint32(trailAddrs[k])
-		lt6, has6 = labelTargets[addr]
+		lt6, _ = labelTargets[addr]
 		ln = labelName(int64(addr), lt6)
 		if !printedLabels.contains(ln)
 		{
@@ -525,8 +531,12 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		if (op & 0xFFF8) == m68k.OPLINK
 		{
 			reg = int64(op & 7)
-			disp, used = readImmediateBySize(code, pc, 1)
-			ret "link", format("a{},{}", reg, disp), used
+			if pc + 2 > len(code)
+			{
+				ret "link", format("a{},#<trunc>", reg), 0
+			}
+			w = int64(int16(m68k.ReadU16(code, pc)))
+			ret "link", format("a{},#{}", reg, w), 2
 		}
 		if (op & 0xFFF8) == m68k.OPUNLK
 		{

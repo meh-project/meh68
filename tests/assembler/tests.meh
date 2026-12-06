@@ -473,6 +473,8 @@ fn testTwoPassLayoutAndExpressions(t:test.Tester)
 	checkBase(t, "BranchToLabelNamedEqu", "bra equ\nnop\nequ: rts", 0x1000, "60024e714e75")
 	checkBase(t, "OrgAfterShrinkingForwardBranch", "bra target\nnop\norg $1004\ntarget: rts", 0x1000, "60024e714e75")
 	checkBase(t, "LeadingOrgAfterLabelPads", "start:\norg $1004\nnop", 0x1000, "000000004e71")
+	checkBase(t, "BareSubtractionExpression", "start: nop\nend: move.w end-start,d0", 0x1000, "4e7130380002")
+	checkBase(t, "BranchAndDbccExpressions", "DEST_ADDR equ $1008\nbra target+2\ndbra d0,DEST_ADDR\ntarget: nop\nnop\nrts", 0x1000, "600651c800044e714e714e75")
 
 	for src = [
 		"foo: nop\nfoo: nop",
@@ -489,7 +491,10 @@ fn testTwoPassLayoutAndExpressions(t:test.Tester)
 		"move.w #+-10,d0",
 		"move.w #$10000,sr",
 		"move.w #$10000,ccr",
-		"org $1000\nnop\norg $0FFE\nnop"
+		"org $1000\nnop\norg $0FFE\nnop",
+		"nop\norg $02000000\nnop",
+		"ds.b $02000000",
+		"ds.l $00400001"
 	]
 	{
 		reject(t, src)
