@@ -2,7 +2,6 @@
 @inc test
 @inc os
 @inc strings
-@dot strings
 @inc assembler
 @inc disassembler
 

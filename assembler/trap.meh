@@ -1,8 +1,6 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 fn assembleTrapv(operands:[]Operand) []uint16, error
 {
@@ -10,7 +8,7 @@ fn assembleTrapv(operands:[]Operand) []uint16, error
 	{
 		ret new([]uint16), error("TRAPV takes no operands")
 	}
-	ret [OPTRAPV], nil
+	ret [m68k.OPTRAPV], nil
 }
 
 extend class Assembler
@@ -51,7 +49,7 @@ extend class Assembler
 			ret new([]uint16), error(format("TRAP vector must be between 0 and 15 (got {})", val))
 		}
 
-		opword:int64 = int64(OPTRAP) | val
+		opword:int64 = int64(m68k.OPTRAP) | val
 		ret [uint16(opword)], nil
 	}
 }

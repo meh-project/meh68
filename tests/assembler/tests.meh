@@ -2,7 +2,6 @@
 @inc test
 @inc os
 @inc strings
-@dot strings
 @inc assembler
 
 fn hexString(data:[]byte) string

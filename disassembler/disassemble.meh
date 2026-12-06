@@ -1,9 +1,7 @@
 @mod disassembler
 @inc strings
-@dot strings
 @inc os
 @inc m68k
-@dot m68k
 
 enum LabelType
 {
@@ -75,7 +73,7 @@ fn Disassemble(code:[]byte) string, error
 	for pc + 1 < len(code)
 	{
 		addr = uint32(pc)
-		op = ReadU16(code, pc)
+		op = m68k.ReadU16(code, pc)
 		extensions = code[pc + 2:len(code)]
 		mn, ops, used = decode(op, 0, extensions)
 		inst = new Instruction
@@ -145,12 +143,12 @@ fn Disassemble(code:[]byte) string, error
 		}
 
 		isSubroutineCall = inst.mnemonic == "jsr" or inst.mnemonic == "bsr"
-		if IsBranchMnemonic(inst.mnemonic) or isSubroutineCall
+		if m68k.IsBranchMnemonic(inst.mnemonic) or isSubroutineCall
 		{
 			offsetPC = int64(inst.address) + 2
 			target:int64 = -1
 
-			if IsBranchMnemonic(inst.mnemonic)
+			if m68k.IsBranchMnemonic(inst.mnemonic)
 			{
 				offset = parseBranchOffset(inst.operands)
 				target = offsetPC + offset
@@ -285,12 +283,12 @@ fn Disassemble(code:[]byte) string, error
 		}
 
 		finalOperands = inst.operands
-		if IsBranchMnemonic(inst.mnemonic) or inst.mnemonic == "jsr"
+		if m68k.IsBranchMnemonic(inst.mnemonic) or inst.mnemonic == "jsr"
 		{
 			offsetPC = int64(inst.address) + 2
 			target:int64 = -1
 			isDbcc = strings.HasPrefix(inst.mnemonic, "db")
-			if IsBranchMnemonic(inst.mnemonic)
+			if m68k.IsBranchMnemonic(inst.mnemonic)
 			{
 				offset = parseBranchOffset(inst.operands)
 				target = offsetPC + offset
@@ -303,7 +301,7 @@ fn Disassemble(code:[]byte) string, error
 					target = a
 				}
 			}
-			if target >= 0 and target <= totalLen and target % 2 == 0 and (inst.mnemonic != "jsr" or (inst.op & EAMask) == 0x39)
+			if target >= 0 and target <= totalLen and target % 2 == 0 and (inst.mnemonic != "jsr" or (inst.op & m68k.EAMask) == 0x39)
 			{
 				labelType = int64(LabelType.JumpTarget)
 				targetAddr = uint32(target)
@@ -412,76 +410,76 @@ fn DisassembleFile(path:string) string, error
 
 fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
-	if (op & HighByteMask) == 0x4E00
+	if (op & m68k.HighByteMask) == 0x4E00
 	{
-		if (op & 0xFFF0) == OPMOVEToUSP or (op & 0xFFF0) == OPMOVEFromUSP
+		if (op & 0xFFF0) == m68k.OPMOVEToUSP or (op & 0xFFF0) == m68k.OPMOVEFromUSP
 		{
 			rw, r2, r3 = decodeMoveSystemRegister(op, pc, code)
 			ret rw, r2, r3
 		}
-		if op == OPNOP
+		if op == m68k.OPNOP
 		{
 			ret "nop", "", 0
 		}
-		if op == OPRTS
+		if op == m68k.OPRTS
 		{
 			ret "rts", "", 0
 		}
-		if op == OPRTR
+		if op == m68k.OPRTR
 		{
 			ret "rtr", "", 0
 		}
-		if op == OPRTE
+		if op == m68k.OPRTE
 		{
 			ret "rte", "", 0
 		}
-		if op == OPRESET
+		if op == m68k.OPRESET
 		{
 			ret "reset", "", 0
 		}
-		if op == OPTRAPV
+		if op == m68k.OPTRAPV
 		{
 			ret "trapv", "", 0
 		}
-		if op == OPSTOP
+		if op == m68k.OPSTOP
 		{
 			imm, used = readImmediateBySize(code, pc, 1)
 			ret "stop", imm, used
 		}
-		if (op & 0xFFF8) == OPLINK
+		if (op & 0xFFF8) == m68k.OPLINK
 		{
 			reg = int64(op & 7)
 			disp, used = readImmediateBySize(code, pc, 1)
 			ret "link", format("a{},{}", reg, disp), used
 		}
-		if (op & 0xFFF8) == OPUNLK
+		if (op & 0xFFF8) == m68k.OPUNLK
 		{
 			reg = int64(op & 7)
 			ret "unlk", format("a{}", reg), 0
 		}
-		if (op & 0xFFF0) == OPTRAP
+		if (op & 0xFFF0) == m68k.OPTRAP
 		{
 			vec = int64(op & 0xF)
 			ret "trap", format("#{}", vec), 0
 		}
-		if (op & OpcodeMask) == OPJSR
+		if (op & m68k.OpcodeMask) == m68k.OPJSR
 		{
 			rw, r2, r3 = decodeJmpJsr(op, pc, code)
 			ret rw, r2, r3
 		}
-		if (op & OpcodeMask) == OPJMP
+		if (op & m68k.OpcodeMask) == m68k.OPJMP
 		{
 			rw, r2, r3 = decodeJmpJsr(op, pc, code)
 			ret rw, r2, r3
 		}
 	}
 
-	if op == OPILLEGAL
+	if op == m68k.OPILLEGAL
 	{
 		ret "illegal", "", 0
 	}
-	if op == OPANDItoCCR or op == OPORItoCCR or op == OPEORItoCCR or
-		op == OPANDItoSR or op == OPORItoSR or op == OPEORItoSR
+	if op == m68k.OPANDItoCCR or op == m68k.OPORItoCCR or op == m68k.OPEORItoCCR or
+		op == m68k.OPANDItoSR or op == m68k.OPORItoSR or op == m68k.OPEORItoSR
 	{
 		rw, r2, r3 = decodeImmediateToSystemRegister(op, pc, code)
 		ret rw, r2, r3
@@ -493,19 +491,19 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		ret rw, r2, r3
 	}
 
-	if (op & HighByteMask) == OPORI or (op & HighByteMask) == OPANDI or (op & HighByteMask) == OPSUBI or
-		(op & HighByteMask) == OPADDI or (op & HighByteMask) == OPEORI or (op & HighByteMask) == OPCMPI
+	if (op & m68k.HighByteMask) == m68k.OPORI or (op & m68k.HighByteMask) == m68k.OPANDI or (op & m68k.HighByteMask) == m68k.OPSUBI or
+		(op & m68k.HighByteMask) == m68k.OPADDI or (op & m68k.HighByteMask) == m68k.OPEORI or (op & m68k.HighByteMask) == m68k.OPCMPI
 	{
 		rw, r2, r3 = decodeImmediateLogical(op, pc, code)
 		ret rw, r2, r3
 	}
 
-	if (op & HighByteMask) == BitManipulationStatic
+	if (op & m68k.HighByteMask) == m68k.BitManipulationStatic
 	{
 		rw, r2, r3 = decodeBitManipulation(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & HighNibbleMask) == 0 and (op & DirectionBit) != 0
+	if (op & m68k.HighNibbleMask) == 0 and (op & m68k.DirectionBit) != 0
 	{
 		rw, r2, r3 = decodeBitManipulation(op, pc, code)
 		ret rw, r2, r3
@@ -513,35 +511,35 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 
 	if (op & 0xF1F0) == 0xC100 or (op & 0xF1F0) == 0x8100 { ret decodeBcd(op) }
 	if ((op & 0xF130) == 0xD100 or (op & 0xF130) == 0x9100) and (op & 0x00C0) != 0x00C0 { ret decodeAddxSubx(op, pc, code) }
-	if (op & 0xF1C0) == OPCHK { ret decodeChk(op, pc, code) }
-	hi = op & HighNibbleMask
-	if (op & 0xF0F8) == OPDBcc
+	if (op & 0xF1C0) == m68k.OPCHK { ret decodeChk(op, pc, code) }
+	hi = op & m68k.HighNibbleMask
+	if (op & 0xF0F8) == m68k.OPDBcc
 	{
 		rw, r2, r3 = decodeDbcc(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & 0xF0C0) == OPScc
+	if (op & 0xF0C0) == m68k.OPScc
 	{
 		rw, r2, r3 = decodeScc(op, pc, code)
 		ret rw, r2, r3
 	}
-	if hi == OPMOVEQ
+	if hi == m68k.OPMOVEQ
 	{
 		reg = int64((op >> 9) & 7)
 		imm8 = int64(int8(byte(op)))
 		ret "moveq", format("#{},d{}", imm8, reg), 0
 	}
-	if (op & 0xC000) == OPMOVE
+	if (op & 0xC000) == m68k.OPMOVE
 	{
 		rw, r2, r3 = decodeMoveGeneral(op, pc, code)
 		ret rw, r2, r3
 	}
-	if hi == OPBRA
+	if hi == m68k.OPBRA
 	{
 		rw, r2, r3 = decodeBranch(op, pc, code)
 		ret rw, r2, r3
 	}
-	if hi == OPADDQ
+	if hi == m68k.OPADDQ
 	{
 		imm = int64((op >> 9) & 7)
 		if imm == 0
@@ -550,22 +548,22 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		}
 		size = int64((op >> 6) & 3)
 		sizeStr = sizeSuffix(size)
-		ea = op & EAMask
+		ea = op & m68k.EAMask
 		eaText, used = decodeEA(ea, pc, code, size)
-		if (op & DirectionBit) != 0
+		if (op & m68k.DirectionBit) != 0
 		{
 			ret "subq" + sizeStr, format("#{},{}", imm, eaText), used
 		}
 		ret "addq" + sizeStr, format("#{},{}", imm, eaText), used
 	}
-	if (op & HighNibbleMask) == OPAND
+	if (op & m68k.HighNibbleMask) == m68k.OPAND
 	{
 		if (op & 0xF1F8) == 0xC140 or (op & 0xF1F8) == 0xC148 or (op & 0xF1F8) == 0xC188
 		{
 			ret decodeExg(op)
 		}
 
-		if (op & 0xF0C0) == OPMULU or (op & 0xF0C0) == OPMULS
+		if (op & 0xF0C0) == m68k.OPMULU or (op & 0xF0C0) == m68k.OPMULS
 		{
 			rw, r2, r3 = decodeMulDiv(op, pc, code)
 			ret rw, r2, r3
@@ -573,9 +571,9 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		rw, r2, r3 = decodeLogical(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & HighNibbleMask) == OPOR
+	if (op & m68k.HighNibbleMask) == m68k.OPOR
 	{
-		if (op & 0xF0C0) == OPDIVU or (op & 0xF0C0) == OPDIVS
+		if (op & 0xF0C0) == m68k.OPDIVU or (op & 0xF0C0) == m68k.OPDIVS
 		{
 			rw, r2, r3 = decodeMulDiv(op, pc, code)
 			ret rw, r2, r3
@@ -583,17 +581,17 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		rw, r2, r3 = decodeLogical(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & HighNibbleMask) == 0xD000
+	if (op & m68k.HighNibbleMask) == 0xD000
 	{
 		rw, r2, r3 = decodeAdd(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & HighNibbleMask) == 0x9000
+	if (op & m68k.HighNibbleMask) == 0x9000
 	{
 		rw, r2, r3 = decodeSub(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & HighNibbleMask) == 0xB000
+	if (op & m68k.HighNibbleMask) == 0xB000
 	{
 		if (op & 0xF138) == 0xB108 and (op & 0x00C0) != 0x00C0
 		{
@@ -604,28 +602,28 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		rw, r2, r3 = decodeCmp(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & OpcodeMask) == OPMOVEFromSR or (op & OpcodeMask) == OPMOVEToCCR or (op & OpcodeMask) == OPMOVEToSR
+	if (op & m68k.OpcodeMask) == m68k.OPMOVEFromSR or (op & m68k.OpcodeMask) == m68k.OPMOVEToCCR or (op & m68k.OpcodeMask) == m68k.OPMOVEToSR
 	{
 		rw, r2, r3 = decodeMoveSystemRegister(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & HighByteMask) == OPNEGX or (op & HighByteMask) == OPCLR or
-		(op & HighByteMask) == OPNEG or (op & HighByteMask) == OPNOT
+	if (op & m68k.HighByteMask) == m68k.OPNEGX or (op & m68k.HighByteMask) == m68k.OPCLR or
+		(op & m68k.HighByteMask) == m68k.OPNEG or (op & m68k.HighByteMask) == m68k.OPNOT
 	{
 		rw, r2, r3 = decodeSingleOperand(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & OpcodeMask) == OPTAS
+	if (op & m68k.OpcodeMask) == m68k.OPTAS
 	{
 		rw, r2, r3 = decodeTas(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & HighByteMask) == OPTST and (op & OpcodeMask) != 0x4AC0
+	if (op & m68k.HighByteMask) == m68k.OPTST and (op & m68k.OpcodeMask) != 0x4AC0
 	{
 		rw, r2, r3 = decodeSingleOperand(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & OpcodeMask) == OPNBCD
+	if (op & m68k.OpcodeMask) == m68k.OPNBCD
 	{
 		rw, r2, r3 = decodeSingleOperand(op, pc, code)
 		ret rw, r2, r3
@@ -635,7 +633,7 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		rw, r2, r3 = decodeSingleOperand(op, pc, code)
 		ret rw, r2, r3
 	}
-	if (op & 0xFFF8) == OPSWAP
+	if (op & 0xFFF8) == m68k.OPSWAP
 	{
 		rw, r2, r3 = decodeSwap(op)
 		ret rw, r2, r3
@@ -646,22 +644,22 @@ fn decode(op:uint16, pc:int64, code:[]byte) string, string, int64
 		ret rw, r2, r3
 	}
 
-	if hi == OPShiftRotateBase
+	if hi == m68k.OPShiftRotateBase
 	{
 		if (op & 0x00C0) == 0x00C0 { ret decodeMemoryShiftRotate(op, pc, code) }
 		rw, r2, r3 = decodeShiftRotateGeneric(op)
 		ret rw, r2, r3
 	}
-	if (op & OpcodeMask) == OPPEA
+	if (op & m68k.OpcodeMask) == m68k.OPPEA
 	{
-		ea = op & EAMask
+		ea = op & m68k.EAMask
 		ops, used = decodeEA(ea, pc, code, 1)
 		ret "pea", ops, used
 	}
-	if (op & 0xF1C0) == OPLEA
+	if (op & 0xF1C0) == m68k.OPLEA
 	{
 		reg = int64((op >> 9) & 7)
-		ea = op & EAMask
+		ea = op & m68k.EAMask
 		ops, used = decodeEA(ea, pc, code, 0)
 		ret "lea", format("{},a{}", ops, reg), used
 	}

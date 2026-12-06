@@ -1,6 +1,5 @@
 @mod disassembler
 @inc m68k
-@dot m68k
 
 fn decodeCmp(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
@@ -10,7 +9,7 @@ fn decodeCmp(op:uint16, pc:int64, code:[]byte) string, string, int64
 	sizeStr = ""
 	mn = ""
 
-	if (op & DirectionBit) != 0 and opmode != 7
+	if (op & m68k.DirectionBit) != 0 and opmode != 7
 	{
 		mn = "eor"
 		if opmode == 4
@@ -32,7 +31,7 @@ fn decodeCmp(op:uint16, pc:int64, code:[]byte) string, string, int64
 		{
 			ret "dc.w", format("0x{:04x}", op), 0
 		}
-		ea = op & EAMask
+		ea = op & m68k.EAMask
 		eaText, used = decodeEA(ea, pc, code, size)
 		ret mn + sizeStr, format("d{},{}", reg, eaText), used
 	}
@@ -57,7 +56,7 @@ fn decodeCmp(op:uint16, pc:int64, code:[]byte) string, string, int64
 		sizeStr = sizeSuffix(sizeField)
 	}
 
-	ea = op & EAMask
+	ea = op & m68k.EAMask
 	eaText, used = decodeEA(ea, pc, code, size)
 
 	if mn == "cmpa"
@@ -70,7 +69,7 @@ fn decodeCmp(op:uint16, pc:int64, code:[]byte) string, string, int64
 fn decodeChk(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
 	reg = int64((op >> 9) & 7)
-	ea = op & EAMask
+	ea = op & m68k.EAMask
 	eaText, used = decodeEA(ea, pc, code, 1)
 	ret "chk.w", format("{},d{}", eaText, reg), used
 }
@@ -88,7 +87,7 @@ fn decodeCmpm(op:uint16) string, string, int64
 
 fn decodeTas(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
-	ea = op & EAMask
+	ea = op & m68k.EAMask
 	eaText, used = decodeEA(ea, pc, code, 0)
 	ret "tas", eaText, used
 }

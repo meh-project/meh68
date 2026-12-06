@@ -1,8 +1,6 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 fn assembleLink(operands:[]Operand) []uint16, error
 {
@@ -14,7 +12,7 @@ fn assembleLink(operands:[]Operand) []uint16, error
 	regOp = operands[0]
 	immOp = operands[1]
 
-	if regOp.mode != ModeAddr
+	if regOp.mode != m68k.ModeAddr
 	{
 		ret new([]uint16), error("first operand of LINK must be an address register (An)")
 	}
@@ -27,7 +25,7 @@ fn assembleLink(operands:[]Operand) []uint16, error
 		ret new([]uint16), error("LINK displacement must be a 16-bit value")
 	}
 
-	opword:int64 = int64(OPLINK)
+	opword:int64 = int64(m68k.OPLINK)
 	opword |= int64(regOp.reg)
 
 	ret [uint16(opword), immOp.extensionWords[0]], nil
@@ -41,12 +39,12 @@ fn assembleUnlk(operands:[]Operand) []uint16, error
 	}
 
 	regOp = operands[0]
-	if regOp.mode != ModeAddr
+	if regOp.mode != m68k.ModeAddr
 	{
 		ret new([]uint16), error("operand of UNLK must be an address register (An)")
 	}
 
-	opword:int64 = int64(OPUNLK)
+	opword:int64 = int64(m68k.OPUNLK)
 	opword |= int64(regOp.reg)
 
 	ret [uint16(opword)], nil

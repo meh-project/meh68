@@ -1,12 +1,11 @@
 @mod disassembler
 @inc m68k
-@dot m68k
 
 fn decodeImmediateLogical(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
 	sizeBits = int64((op >> 6) & 0x3)
 	mn = ""
-	hi = op & HighByteMask
+	hi = op & m68k.HighByteMask
 	if hi == 0x0000
 	{
 		mn = "ori"
@@ -37,7 +36,7 @@ fn decodeImmediateLogical(op:uint16, pc:int64, code:[]byte) string, string, int6
 	}
 
 	immText, immUsed = readImmediateBySize(code, pc, sizeBits)
-	ea = op & EAMask
+	ea = op & m68k.EAMask
 	eaText, eaUsed = decodeEA(ea, pc + immUsed, code, sizeBits)
 
 	ret mn + sizeSuffix(sizeBits), immText + "," + eaText, immUsed + eaUsed
@@ -46,12 +45,12 @@ fn decodeImmediateLogical(op:uint16, pc:int64, code:[]byte) string, string, int6
 fn decodeLogical(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
 	mn = ""
-	hi = op & HighNibbleMask
-	if hi == OPAND
+	hi = op & m68k.HighNibbleMask
+	if hi == m68k.OPAND
 	{
 		mn = "and"
 	}
-	else if hi == OPOR
+	else if hi == m68k.OPOR
 	{
 		mn = "or"
 	}
@@ -66,9 +65,9 @@ fn decodeLogical(op:uint16, pc:int64, code:[]byte) string, string, int64
 
 	size = int64((op >> 6) & 3)
 	sizeStr = sizeSuffix(size)
-	dir = (op & DirectionBit) != 0
+	dir = (op & m68k.DirectionBit) != 0
 	reg = int64((op >> 9) & 7)
-	ea = op & EAMask
+	ea = op & m68k.EAMask
 	eaText, used = decodeEA(ea, pc, code, size)
 
 	if dir
@@ -82,7 +81,7 @@ fn decodeExg(op:uint16) string, string, int64
 {
 	regX = int64((op >> 9) & 7)
 	regY = int64(op & 7)
-	opmode = int64((op >> 3) & FiveBitMask)
+	opmode = int64((op >> 3) & m68k.FiveBitMask)
 
 	ops = ""
 	if opmode == 8
@@ -111,37 +110,37 @@ fn decodeImmediateToSystemRegister(op:uint16, pc:int64, code:[]byte) string, str
 	reg = ""
 	size:int64 = 0
 
-	if op == OPANDItoCCR
+	if op == m68k.OPANDItoCCR
 	{
 		mn = "andi"
 		reg = "ccr"
 		size = 0
 	}
-	else if op == OPORItoCCR
+	else if op == m68k.OPORItoCCR
 	{
 		mn = "ori"
 		reg = "ccr"
 		size = 0
 	}
-	else if op == OPEORItoCCR
+	else if op == m68k.OPEORItoCCR
 	{
 		mn = "eori"
 		reg = "ccr"
 		size = 0
 	}
-	else if op == OPANDItoSR
+	else if op == m68k.OPANDItoSR
 	{
 		mn = "andi"
 		reg = "sr"
 		size = 1
 	}
-	else if op == OPORItoSR
+	else if op == m68k.OPORItoSR
 	{
 		mn = "ori"
 		reg = "sr"
 		size = 1
 	}
-	else if op == OPEORItoSR
+	else if op == m68k.OPEORItoSR
 	{
 		mn = "eori"
 		reg = "sr"

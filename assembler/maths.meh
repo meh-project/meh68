@@ -1,8 +1,6 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 extend class Assembler
 {
@@ -62,17 +60,17 @@ extend class Assembler
 		op:int64 = 0
 		if isAdd
 		{
-			opq = int64(OPADDQ)
-			opi = int64(OPADDI)
-			opa = int64(OPADDA)
-			op = int64(OPADD)
+			opq = int64(m68k.OPADDQ)
+			opi = int64(m68k.OPADDI)
+			opa = int64(m68k.OPADDA)
+			op = int64(m68k.OPADD)
 		}
 		else
 		{
-			opq = int64(OPSUBQ)
-			opi = int64(OPSUBI)
-			opa = int64(OPSUBA)
-			op = int64(OPSUB)
+			opq = int64(m68k.OPSUBQ)
+			opi = int64(m68k.OPSUBI)
+			opa = int64(m68k.OPSUBA)
+			op = int64(m68k.OPSUB)
 		}
 
 		if self.isQuickImmediate(src) and (mn.value == "add" or mn.value == "sub" or mn.value == "addq" or mn.value == "subq")
@@ -105,7 +103,7 @@ extend class Assembler
 			ret encodeWords(opword, ext), nil
 		}
 
-		if dst.mode == ModeAddr
+		if dst.mode == m68k.ModeAddr
 		{
 			opword = opa
 			opword, err = applyAddrSize(opword, mn.size)
@@ -155,14 +153,14 @@ extend class Assembler
 
 		eaBits:uint16 = 0
 		ext:[]uint16 = new([]uint16)
-		if dst.mode == ModeData
+		if dst.mode == m68k.ModeData
 		{
 			opword |= int64(dst.reg) << 9
 			eaBits, ext, err = self.encodeEA(src, mn.size)
 		}
 		else
 		{
-			opword |= int64(DirectionBit)
+			opword |= int64(m68k.DirectionBit)
 			opword |= int64(src.reg) << 9
 			eaBits, ext, err = self.encodeEA(dst, mn.size)
 		}
@@ -187,11 +185,11 @@ extend class Assembler
 		opword:int64 = 0
 		if mn.value == "addx"
 		{
-			opword = int64(OPADDX)
+			opword = int64(m68k.OPADDX)
 		}
 		else
 		{
-			opword = int64(OPSUBX)
+			opword = int64(m68k.OPSUBX)
 		}
 
 		opword, err = applyCommonSize(opword, mn.size)
@@ -200,11 +198,11 @@ extend class Assembler
 			ret new([]uint16), err
 		}
 
-		if src.mode == ModeData and dst.mode == ModeData
+		if src.mode == m68k.ModeData and dst.mode == m68k.ModeData
 		{
 			opword |= (int64(dst.reg) << 9) | int64(src.reg)
 		}
-		else if src.mode == ModeAddrPreDec and dst.mode == ModeAddrPreDec
+		else if src.mode == m68k.ModeAddrPreDec and dst.mode == m68k.ModeAddrPreDec
 		{
 			opword |= 0x0008
 			opword |= (int64(dst.reg) << 9) | int64(src.reg)
@@ -225,11 +223,11 @@ extend class Assembler
 		src = operands[0]
 		dst = operands[1]
 
-		if dst.mode != ModeData
+		if dst.mode != m68k.ModeData
 		{
 			ret new([]uint16), error("destination of MUL must be a data register")
 		}
-		if mn.size != Size.Word and mn.size != Size.Invalid
+		if mn.size != m68k.Size.Word and mn.size != m68k.Size.Invalid
 		{
 			ret new([]uint16), error("MUL only supports word size (.w)")
 		}
@@ -237,11 +235,11 @@ extend class Assembler
 		opword:int64 = 0
 		if mn.value == "muls"
 		{
-			opword = int64(OPMULS)
+			opword = int64(m68k.OPMULS)
 		}
 		else
 		{
-			opword = int64(OPMULU)
+			opword = int64(m68k.OPMULU)
 		}
 		opword |= int64(dst.reg) << 9
 
@@ -263,11 +261,11 @@ extend class Assembler
 		src = operands[0]
 		dst = operands[1]
 
-		if dst.mode != ModeData
+		if dst.mode != m68k.ModeData
 		{
 			ret new([]uint16), error("destination of DIV must be a data register")
 		}
-		if mn.size != Size.Word and mn.size != Size.Invalid
+		if mn.size != m68k.Size.Word and mn.size != m68k.Size.Invalid
 		{
 			ret new([]uint16), error("DIV only supports word size (.w)")
 		}
@@ -275,11 +273,11 @@ extend class Assembler
 		opword:int64 = 0
 		if mn.value == "divs"
 		{
-			opword = int64(OPDIVS)
+			opword = int64(m68k.OPDIVS)
 		}
 		else
 		{
-			opword = int64(OPDIVU)
+			opword = int64(m68k.OPDIVU)
 		}
 		opword |= int64(dst.reg) << 9
 

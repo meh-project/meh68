@@ -3,7 +3,6 @@
 @inc os
 @inc assembler
 @inc strings
-@dot strings
 @testinc disassembler
 
 fn checkDecode(t:test.Tester, label:string, op:uint16, code:[]byte, wantMn:string, wantOps:string)

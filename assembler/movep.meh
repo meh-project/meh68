@@ -1,6 +1,5 @@
 @mod assembler
 @inc m68k
-@dot m68k
 
 extend class Assembler
 {
@@ -13,12 +12,12 @@ extend class Assembler
 
 		src = operands[0]
 		dst = operands[1]
-		opword:int64 = int64(OPMOVEP)
+		opword:int64 = int64(m68k.OPMOVEP)
 		dataReg:int64 = 0
 		addrReg:int64 = 0
 		disp:int64 = 0
 
-		if src.mode == ModeData and dst.mode == ModeAddrDisp
+		if src.mode == m68k.ModeData and dst.mode == m68k.ModeAddrDisp
 		{
 			opword |= 0x0180
 			dataReg = int64(src.reg)
@@ -29,7 +28,7 @@ extend class Assembler
 			}
 			disp = int64(dst.extensionWords[0])
 		}
-		else if src.mode == ModeAddrDisp and dst.mode == ModeData
+		else if src.mode == m68k.ModeAddrDisp and dst.mode == m68k.ModeData
 		{
 			opword |= 0x0100
 			dataReg = int64(dst.reg)
@@ -47,9 +46,9 @@ extend class Assembler
 
 		match mn.size
 		{
-			case Size.Invalid, Size.Word:
+			case m68k.Size.Invalid, m68k.Size.Word:
 				opword |= 0
-			case Size.Long:
+			case m68k.Size.Long:
 				opword |= 0x0040
 			default:
 				ret new([]uint16), error("MOVEP only supports .W or .L sizes")

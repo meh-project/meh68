@@ -1,8 +1,6 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 extend class Assembler
 {
@@ -52,10 +50,10 @@ extend class Assembler
 
 		if operandIsImmediate(src)
 		{
-			ret self.assembleLogicalImmediate(int64(OPANDI), mn, src, dst)
+			ret self.assembleLogicalImmediate(int64(m68k.OPANDI), mn, src, dst)
 		}
 
-		opword, err = applyCommonSize(int64(OPAND), mn.size)
+		opword, err = applyCommonSize(int64(m68k.OPAND), mn.size)
 		if err != nil
 		{
 			ret new([]uint16), err
@@ -63,14 +61,14 @@ extend class Assembler
 
 		eaBits:uint16 = 0
 		eaExt:[]uint16 = new([]uint16)
-		if dst.mode == ModeData
+		if dst.mode == m68k.ModeData
 		{
 			opword |= int64(dst.reg) << 9
 			eaBits, eaExt, err = self.encodeEA(src, mn.size)
 		}
 		else
 		{
-			opword |= int64(DirectionBit)
+			opword |= int64(m68k.DirectionBit)
 			opword |= int64(src.reg) << 9
 			eaBits, eaExt, err = self.encodeEA(dst, mn.size)
 		}
@@ -94,10 +92,10 @@ extend class Assembler
 
 		if operandIsImmediate(src)
 		{
-			ret self.assembleLogicalImmediate(int64(OPORI), mn, src, dst)
+			ret self.assembleLogicalImmediate(int64(m68k.OPORI), mn, src, dst)
 		}
 
-		opword, err = applyCommonSize(int64(OPOR), mn.size)
+		opword, err = applyCommonSize(int64(m68k.OPOR), mn.size)
 		if err != nil
 		{
 			ret new([]uint16), err
@@ -105,14 +103,14 @@ extend class Assembler
 
 		eaBits:uint16 = 0
 		eaExt:[]uint16 = new([]uint16)
-		if dst.mode == ModeData
+		if dst.mode == m68k.ModeData
 		{
 			opword |= int64(dst.reg) << 9
 			eaBits, eaExt, err = self.encodeEA(src, mn.size)
 		}
 		else
 		{
-			opword |= int64(DirectionBit)
+			opword |= int64(m68k.DirectionBit)
 			opword |= int64(src.reg) << 9
 			eaBits, eaExt, err = self.encodeEA(dst, mn.size)
 		}
@@ -136,15 +134,15 @@ extend class Assembler
 
 		if operandIsImmediate(src)
 		{
-			ret self.assembleLogicalImmediate(int64(OPEORI), mn, src, dst)
+			ret self.assembleLogicalImmediate(int64(m68k.OPEORI), mn, src, dst)
 		}
 
-		if src.mode != ModeData
+		if src.mode != m68k.ModeData
 		{
 			ret new([]uint16), error("source of EOR must be a data register")
 		}
 
-		opword, err = applyCommonSize(int64(OPEOR), mn.size)
+		opword, err = applyCommonSize(int64(m68k.OPEOR), mn.size)
 		if err != nil
 		{
 			ret new([]uint16), error("unsupported size for EOR")
@@ -170,7 +168,7 @@ extend class Assembler
 		}
 		dst = operands[0]
 
-		opword, err = applyCommonSize(int64(OPNOT), mn.size)
+		opword, err = applyCommonSize(int64(m68k.OPNOT), mn.size)
 		if err != nil
 		{
 			ret new([]uint16), err

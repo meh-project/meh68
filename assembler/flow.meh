@@ -1,22 +1,20 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 fn assembleRts() []uint16, error
 {
-	ret [OPRTS], nil
+	ret [m68k.OPRTS], nil
 }
 
 fn assembleRtr() []uint16, error
 {
-	ret [OPRTR], nil
+	ret [m68k.OPRTR], nil
 }
 
 fn assembleRte() []uint16, error
 {
-	ret [OPRTE], nil
+	ret [m68k.OPRTE], nil
 }
 
 extend class Assembler
@@ -43,11 +41,11 @@ extend class Assembler
 
 	fn getSizeBra(n:Node, pc:int64) int64
 	{
-		if n.mnemonic.size == Size.Byte
+		if n.mnemonic.size == m68k.Size.Byte
 		{
 			ret 2
 		}
-		if n.mnemonic.size == Size.Word
+		if n.mnemonic.size == m68k.Size.Word
 		{
 			ret 4
 		}
@@ -98,13 +96,13 @@ extend class Assembler
 			ret [uint16(0x4EB9), uint16(target >> 16), uint16(target)], nil
 		}
 
-		opword:int64 = int64(OPJSR)
+		opword:int64 = int64(m68k.OPJSR)
 		if mn.value == "jmp"
 		{
-			opword = int64(OPJMP)
+			opword = int64(m68k.OPJMP)
 		}
 
-		eaBits, eaExt, err = self.encodeEA(src, Size.Long)
+		eaBits, eaExt, err = self.encodeEA(src, m68k.Size.Long)
 		if err != nil
 		{
 			ret new([]uint16), err
@@ -122,7 +120,7 @@ extend class Assembler
 		}
 		label = strings.ToLower(strings.Trim(operands[0].raw))
 
-		baseOpcode, ok = BranchOpcode(mn.value)
+		baseOpcode, ok = m68k.BranchOpcode(mn.value)
 		if !ok
 		{
 			ret new([]uint16), error("unknown branch type: " + mn.value)
@@ -145,11 +143,11 @@ extend class Assembler
 			{
 				ret new([]uint16), error(format("short branch to '{}' out of range ({})", label, offset))
 			}
-			baseOpcode |= uint16(offset & ByteMask)
+			baseOpcode |= uint16(offset & m68k.ByteMask)
 			ret [baseOpcode], nil
 		}
 
-		if offset < BranchDispMin or offset > BranchDispMax
+		if offset < m68k.BranchDispMin or offset > m68k.BranchDispMax
 		{
 			ret new([]uint16), error(format("branch to '{}' out of range ({})", label, offset))
 		}
@@ -165,18 +163,18 @@ extend class Assembler
 		dst = operands[0]
 
 		condStr = strings.ToLower(strings.TrimPrefix(mn.value, "s"))
-		condCode, ok = ConditionCode(condStr)
+		condCode, ok = m68k.ConditionCode(condStr)
 		if !ok
 		{
 			ret new([]uint16), error("unknown condition code '" + condStr + "' for scc")
 		}
 
-		if dst.mode == ModeAddr
+		if dst.mode == m68k.ModeAddr
 		{
 			ret new([]uint16), error("scc destination cannot be an address register")
 		}
 
-		opword:int64 = int64(OPScc)
+		opword:int64 = int64(m68k.OPScc)
 		opword |= int64(condCode) << 8
 		opword |= (int64(dst.mode) << 3) | int64(dst.reg)
 
@@ -192,7 +190,7 @@ extend class Assembler
 		src = operands[0]
 		dst = operands[1]
 
-		if src.mode != ModeData
+		if src.mode != m68k.ModeData
 		{
 			ret new([]uint16), error("first operand of dbcc must be a data register")
 		}
@@ -203,13 +201,13 @@ extend class Assembler
 			condStr = "f"
 		}
 
-		condCode, ok = ConditionCode(condStr)
+		condCode, ok = m68k.ConditionCode(condStr)
 		if !ok
 		{
 			ret new([]uint16), error("unknown condition code '" + condStr + "' for dbcc")
 		}
 
-		opword:int64 = int64(OPDBcc)
+		opword:int64 = int64(m68k.OPDBcc)
 		opword |= int64(condCode) << 8
 		opword |= int64(src.reg)
 
@@ -221,7 +219,7 @@ extend class Assembler
 		}
 
 		offset = target - (pc + 2)
-		if offset < BranchDispMin or offset > BranchDispMax
+		if offset < m68k.BranchDispMin or offset > m68k.BranchDispMax
 		{
 			ret new([]uint16), error("branch target out of range for dbcc")
 		}

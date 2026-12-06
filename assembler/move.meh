@@ -1,8 +1,6 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 fn pcLabelFromRaw(raw:string) string
 {
@@ -27,12 +25,12 @@ extend class Assembler
 {
 	fn canBeMoveq(mn:Mnemonic, src:Operand, dst:Operand) bool
 	{
-		if mn.value != "moveq" and (mn.value != "move" or (mn.size != Size.Long and mn.size != Size.Invalid))
+		if mn.value != "moveq" and (mn.value != "move" or (mn.size != m68k.Size.Long and mn.size != m68k.Size.Invalid))
 		{
 			ret false
 		}
 
-		if dst.mode == ModeData and operandIsImmediate(src)
+		if dst.mode == m68k.ModeData and operandIsImmediate(src)
 		{
 			val, err = self.parseConstant(src.raw)
 			if err != nil
@@ -60,24 +58,24 @@ extend class Assembler
 			{
 				ret new([]uint16), verr
 			}
-			if mn.size == Size.Word or mn.size == Size.Byte
+			if mn.size == m68k.Size.Word or mn.size == m68k.Size.Byte
 			{
 				ret new([]uint16), error("MOVEQ only supports .L size")
 			}
-			opword:int64 = int64(OPMOVEQ)
+			opword:int64 = int64(m68k.OPMOVEQ)
 			opword |= int64(dst.reg) << 9
-			opword |= val & ByteMask
+			opword |= val & m68k.ByteMask
 			ret [uint16(opword)], nil
 		}
 
-		if mn.size == Size.Invalid { mn.size = Size.Word }
-		if dst.mode == ModeAddr
+		if mn.size == m68k.Size.Invalid { mn.size = m68k.Size.Word }
+		if dst.mode == m68k.ModeAddr
 		{
 			opword:int64 = 0
 			match mn.size
 			{
-				case Size.Word: opword = 0x3040
-				case Size.Long: opword = 0x2040
+				case m68k.Size.Word: opword = 0x3040
+				case m68k.Size.Long: opword = 0x2040
 				default: ret new([]uint16), error("MOVEA only supports .W or .L sizes")
 			}
 
@@ -92,12 +90,12 @@ extend class Assembler
 			ret encodeWords(opword, srcExt), nil
 		}
 
-		opword:int64 = int64(OPMOVE)
+		opword:int64 = int64(m68k.OPMOVE)
 		match mn.size
 		{
-			case Size.Byte: opword |= 0x1000
-			case Size.Word: opword |= 0x3000
-			case Size.Long: opword |= 0x2000
+			case m68k.Size.Byte: opword |= 0x1000
+			case m68k.Size.Word: opword |= 0x3000
+			case m68k.Size.Long: opword |= 0x2000
 			default: ret new([]uint16), error("unsupported MOVE size")
 		}
 
@@ -114,7 +112,7 @@ extend class Assembler
 
 		opword |= (int64(dst.reg) << 9) | (int64(dst.mode) << 6) | int64(srcBits)
 
-		if src.mode == ModeOther and src.reg == ModePCRelative
+		if src.mode == m68k.ModeOther and src.reg == m68k.ModePCRelative
 		{
 			lbl = pcLabelFromRaw(src.raw)
 			if lbl != ""

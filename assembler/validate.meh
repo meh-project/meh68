@@ -1,43 +1,41 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 // Address classes from the original MC68000 effective-address tables.
 fn memoryAlterable(op:Operand) bool
 {
-	ret (op.mode >= ModeAddrInd and op.mode <= ModeAddrIndex) or
-		(op.mode == ModeOther and op.reg <= RegAbsLong)
+	ret (op.mode >= m68k.ModeAddrInd and op.mode <= m68k.ModeAddrIndex) or
+		(op.mode == m68k.ModeOther and op.reg <= m68k.RegAbsLong)
 }
 
 fn dataAlterable(op:Operand) bool
 {
-	ret op.mode == ModeData or memoryAlterable(op)
+	ret op.mode == m68k.ModeData or memoryAlterable(op)
 }
 
 fn controlAddress(op:Operand) bool
 {
-	ret op.mode == ModeAddrInd or op.mode == ModeAddrDisp or op.mode == ModeAddrIndex or
-		(op.mode == ModeOther and op.reg <= RegPCIndex)
+	ret op.mode == m68k.ModeAddrInd or op.mode == m68k.ModeAddrDisp or op.mode == m68k.ModeAddrIndex or
+		(op.mode == m68k.ModeOther and op.reg <= m68k.RegPCIndex)
 }
 
 fn dataAddress(op:Operand) bool
 {
-	ret dataAlterable(op) or (op.mode == ModeOther and op.reg <= RegImmediate)
+	ret dataAlterable(op) or (op.mode == m68k.ModeOther and op.reg <= m68k.RegImmediate)
 }
 
 fn anyAddress(op:Operand) bool
 {
-	ret dataAddress(op) or op.mode == ModeAddr
+	ret dataAddress(op) or op.mode == m68k.ModeAddr
 }
 
-fn fitsValue(val:int64, size:Size) bool
+fn fitsValue(val:int64, size:m68k.Size) bool
 {
 	match size
 	{
-		case Size.Byte: ret val >= -128 and val <= 255
-		case Size.Long: ret val >= -2147483648 and val <= 4294967295
+		case m68k.Size.Byte: ret val >= -128 and val <= 255
+		case m68k.Size.Long: ret val >= -2147483648 and val <= 4294967295
 		default: ret val >= -32768 and val <= 65535
 	}
 }
@@ -54,7 +52,7 @@ extend class Assembler
 			case "reset", "nop", "illegal", "rts", "rtr", "rte", "trapv":
 			{
 				count = 0
-				allowed = mn.size == Size.Invalid
+				allowed = mn.size == m68k.Size.Invalid
 			}
 			case "stop", "trap", "unlk", "jmp", "jsr", "pea", "nbcd", "clr", "neg", "negx", "not", "tst", "swap", "ext", "tas":
 				count = 1
@@ -74,21 +72,21 @@ extend class Assembler
 				ok = false
 				if strings.HasPrefix(v, "db")
 				{
-					cond, ok = ConditionCode(strings.TrimPrefix(v, "db"))
+					cond, ok = m68k.ConditionCode(strings.TrimPrefix(v, "db"))
 					if v == "dbra" { ok = true }
-					allowed = ok and (mn.size == Size.Invalid or mn.size == Size.Word)
+					allowed = ok and (mn.size == m68k.Size.Invalid or mn.size == m68k.Size.Word)
 				}
 				else if strings.HasPrefix(v, "s")
 				{
-					cond, ok = ConditionCode(strings.TrimPrefix(v, "s"))
+					cond, ok = m68k.ConditionCode(strings.TrimPrefix(v, "s"))
 					count = 1
-					allowed = ok and (mn.size == Size.Invalid or mn.size == Size.Byte)
+					allowed = ok and (mn.size == m68k.Size.Invalid or mn.size == m68k.Size.Byte)
 				}
 				else
 				{
-					cond, ok = BranchOpcode(v)
+					cond, ok = m68k.BranchOpcode(v)
 					count = 1
-					allowed = ok and mn.size != Size.Long
+					allowed = ok and mn.size != m68k.Size.Long
 				}
 			}
 		}
@@ -99,20 +97,20 @@ extend class Assembler
 		if count == 0 { ret nil }
 
 		// Fixed-size instructions accept their architectural size or no suffix.
-		fixed = Size.Invalid
+		fixed = m68k.Size.Invalid
 		match v
 		{
-			case "abcd", "sbcd", "nbcd", "tas": fixed = Size.Byte
-			case "stop", "link", "chk", "mulu", "muls", "divu", "divs", "swap": fixed = Size.Word
-			case "lea", "pea", "moveq", "exg": fixed = Size.Long
+			case "abcd", "sbcd", "nbcd", "tas": fixed = m68k.Size.Byte
+			case "stop", "link", "chk", "mulu", "muls", "divu", "divs", "swap": fixed = m68k.Size.Word
+			case "lea", "pea", "moveq", "exg": fixed = m68k.Size.Long
 			case "trap", "unlk", "jmp", "jsr":
-				if mn.size != Size.Invalid { ret error(v + " takes no size suffix") }
+				if mn.size != m68k.Size.Invalid { ret error(v + " takes no size suffix") }
 		}
-		if fixed != Size.Invalid and mn.size != Size.Invalid and mn.size != fixed
+		if fixed != m68k.Size.Invalid and mn.size != m68k.Size.Invalid and mn.size != fixed
 		{
 			ret error("invalid size for " + v)
 		}
-		if (v == "movea" or v == "adda" or v == "suba" or v == "cmpa" or v == "movem" or v == "movep" or v == "ext") and mn.size == Size.Byte
+		if (v == "movea" or v == "adda" or v == "suba" or v == "cmpa" or v == "movem" or v == "movep" or v == "ext") and mn.size == m68k.Size.Byte
 		{
 			ret error(v + " requires word or long size")
 		}
@@ -127,27 +125,27 @@ extend class Assembler
 		valid = true
 		match v
 		{
-			case "move": valid = anyAddress(a) and (dataAlterable(b) or b.mode == ModeAddr) and (mn.size != Size.Byte or (a.mode != ModeAddr and b.mode != ModeAddr))
-			case "movea": valid = anyAddress(a) and b.mode == ModeAddr
+			case "move": valid = anyAddress(a) and (dataAlterable(b) or b.mode == m68k.ModeAddr) and (mn.size != m68k.Size.Byte or (a.mode != m68k.ModeAddr and b.mode != m68k.ModeAddr))
+			case "movea": valid = anyAddress(a) and b.mode == m68k.ModeAddr
 			case "moveq":
 			{
-				valid = operandIsImmediate(a) and b.mode == ModeData
+				valid = operandIsImmediate(a) and b.mode == m68k.ModeData
 				if valid
 				{
 					val, err = self.parseConstant(a.raw)
 					valid = err == nil and val >= -128 and val <= 127
 				}
 			}
-			case "lea": valid = controlAddress(a) and b.mode == ModeAddr
+			case "lea": valid = controlAddress(a) and b.mode == m68k.ModeAddr
 			case "pea", "jmp", "jsr": valid = controlAddress(a)
 			case "clr", "neg", "negx", "not", "tst", "tas", "nbcd": valid = dataAlterable(a)
-			case "swap", "ext": valid = a.mode == ModeData
-			case "exg": valid = (a.mode == ModeData or a.mode == ModeAddr) and (b.mode == ModeData or b.mode == ModeAddr)
-			case "adda", "suba", "cmpa": valid = anyAddress(a) and b.mode == ModeAddr
+			case "swap", "ext": valid = a.mode == m68k.ModeData
+			case "exg": valid = (a.mode == m68k.ModeData or a.mode == m68k.ModeAddr) and (b.mode == m68k.ModeData or b.mode == m68k.ModeAddr)
+			case "adda", "suba", "cmpa": valid = anyAddress(a) and b.mode == m68k.ModeAddr
 			case "addi", "subi", "andi", "ori", "eori", "cmpi": valid = operandIsImmediate(a) and dataAlterable(b)
 			case "addq", "subq":
 			{
-				valid = operandIsImmediate(a) and (dataAlterable(b) or b.mode == ModeAddr) and (mn.size != Size.Byte or b.mode != ModeAddr)
+				valid = operandIsImmediate(a) and (dataAlterable(b) or b.mode == m68k.ModeAddr) and (mn.size != m68k.Size.Byte or b.mode != m68k.ModeAddr)
 				if valid
 				{
 					val, err = self.parseConstant(a.raw)
@@ -156,39 +154,39 @@ extend class Assembler
 			}
 			case "add", "sub":
 			{
-				valid = (anyAddress(a) and (b.mode == ModeData or b.mode == ModeAddr)) or (a.mode == ModeData and memoryAlterable(b)) or (operandIsImmediate(a) and dataAlterable(b))
-				if mn.size == Size.Byte and (a.mode == ModeAddr or b.mode == ModeAddr) { valid = false }
+				valid = (anyAddress(a) and (b.mode == m68k.ModeData or b.mode == m68k.ModeAddr)) or (a.mode == m68k.ModeData and memoryAlterable(b)) or (operandIsImmediate(a) and dataAlterable(b))
+				if mn.size == m68k.Size.Byte and (a.mode == m68k.ModeAddr or b.mode == m68k.ModeAddr) { valid = false }
 			}
-			case "and", "or": valid = (dataAddress(a) and b.mode == ModeData) or (a.mode == ModeData and memoryAlterable(b)) or (operandIsImmediate(a) and dataAlterable(b))
-			case "eor": valid = (a.mode == ModeData or operandIsImmediate(a)) and dataAlterable(b)
-			case "cmp": valid = anyAddress(a) and (b.mode == ModeData or b.mode == ModeAddr) and (mn.size != Size.Byte or (a.mode != ModeAddr and b.mode != ModeAddr))
-			case "cmpm": valid = a.mode == ModeAddrPostInc and b.mode == ModeAddrPostInc
-			case "addx", "subx", "abcd", "sbcd": valid = (a.mode == ModeData and b.mode == ModeData) or (a.mode == ModeAddrPreDec and b.mode == ModeAddrPreDec)
-			case "mulu", "muls", "divu", "divs", "chk": valid = dataAddress(a) and b.mode == ModeData
+			case "and", "or": valid = (dataAddress(a) and b.mode == m68k.ModeData) or (a.mode == m68k.ModeData and memoryAlterable(b)) or (operandIsImmediate(a) and dataAlterable(b))
+			case "eor": valid = (a.mode == m68k.ModeData or operandIsImmediate(a)) and dataAlterable(b)
+			case "cmp": valid = anyAddress(a) and (b.mode == m68k.ModeData or b.mode == m68k.ModeAddr) and (mn.size != m68k.Size.Byte or (a.mode != m68k.ModeAddr and b.mode != m68k.ModeAddr))
+			case "cmpm": valid = a.mode == m68k.ModeAddrPostInc and b.mode == m68k.ModeAddrPostInc
+			case "addx", "subx", "abcd", "sbcd": valid = (a.mode == m68k.ModeData and b.mode == m68k.ModeData) or (a.mode == m68k.ModeAddrPreDec and b.mode == m68k.ModeAddrPreDec)
+			case "mulu", "muls", "divu", "divs", "chk": valid = dataAddress(a) and b.mode == m68k.ModeData
 			case "btst", "bchg", "bclr", "bset":
 			{
-				valid = (a.mode == ModeData or operandIsImmediate(a)) and dataAlterable(b)
-				if v == "btst" { valid = (a.mode == ModeData or operandIsImmediate(a)) and dataAddress(b) and (!operandIsImmediate(b) or a.mode == ModeData) }
-				if mn.size != Size.Invalid and ((b.mode == ModeData and mn.size != Size.Long) or (b.mode != ModeData and mn.size != Size.Byte)) { valid = false }
+				valid = (a.mode == m68k.ModeData or operandIsImmediate(a)) and dataAlterable(b)
+				if v == "btst" { valid = (a.mode == m68k.ModeData or operandIsImmediate(a)) and dataAddress(b) and (!operandIsImmediate(b) or a.mode == m68k.ModeData) }
+				if mn.size != m68k.Size.Invalid and ((b.mode == m68k.ModeData and mn.size != m68k.Size.Long) or (b.mode != m68k.ModeData and mn.size != m68k.Size.Byte)) { valid = false }
 			}
 			case "asl", "asr", "lsl", "lsr", "rol", "ror", "roxl", "roxr":
 			{
-				if count == 1 { valid = memoryAlterable(a) and (mn.size == Size.Invalid or mn.size == Size.Word) }
-				else { valid = (operandIsImmediate(a) or a.mode == ModeData) and b.mode == ModeData }
+				if count == 1 { valid = memoryAlterable(a) and (mn.size == m68k.Size.Invalid or mn.size == m68k.Size.Word) }
+				else { valid = (operandIsImmediate(a) or a.mode == m68k.ModeData) and b.mode == m68k.ModeData }
 			}
-			case "link": valid = a.mode == ModeAddr and operandIsImmediate(b)
-			case "unlk": valid = a.mode == ModeAddr
+			case "link": valid = a.mode == m68k.ModeAddr and operandIsImmediate(b)
+			case "unlk": valid = a.mode == m68k.ModeAddr
 			case "trap", "stop": valid = operandIsImmediate(a)
-			case "movep": valid = (a.mode == ModeData and b.mode == ModeAddrDisp) or (a.mode == ModeAddrDisp and b.mode == ModeData)
+			case "movep": valid = (a.mode == m68k.ModeData and b.mode == m68k.ModeAddrDisp) or (a.mode == m68k.ModeAddrDisp and b.mode == m68k.ModeData)
 			case "movem":
 			{
-				store = a.mode == ModeData or a.mode == ModeAddr or a.reg == RegList
-				if store { valid = memoryAlterable(b) and b.mode != ModeAddrPostInc }
-				else { valid = (controlAddress(a) or a.mode == ModeAddrPostInc) and (b.mode == ModeData or b.mode == ModeAddr or b.reg == RegList) }
+				store = a.mode == m68k.ModeData or a.mode == m68k.ModeAddr or a.reg == RegList
+				if store { valid = memoryAlterable(b) and b.mode != m68k.ModeAddrPostInc }
+				else { valid = (controlAddress(a) or a.mode == m68k.ModeAddrPostInc) and (b.mode == m68k.ModeData or b.mode == m68k.ModeAddr or b.reg == RegList) }
 			}
 			default:
 			{
-				if strings.HasPrefix(v, "db") { valid = a.mode == ModeData and b.label != "" }
+				if strings.HasPrefix(v, "db") { valid = a.mode == m68k.ModeData and b.label != "" }
 				else if strings.HasPrefix(v, "s") { valid = dataAlterable(a) }
 				else { valid = a.label != "" }
 			}
@@ -205,22 +203,22 @@ extend class Assembler
 		x = strings.ToLower(a.raw)
 		y = strings.ToLower(b.raw)
 		valid = false
-		size = Size.Word
+		size = m68k.Size.Word
 		if mn.value == "move"
 		{
 			valid = ((y == "sr" or y == "ccr") and dataAddress(a)) or (x == "sr" and dataAlterable(b))
 			if y == "usp" or x == "usp"
 			{
-				size = Size.Long
-				valid = (y == "usp" and a.mode == ModeAddr) or (x == "usp" and b.mode == ModeAddr)
+				size = m68k.Size.Long
+				valid = (y == "usp" and a.mode == m68k.ModeAddr) or (x == "usp" and b.mode == m68k.ModeAddr)
 			}
 		}
 		else if mn.value == "andi" or mn.value == "ori" or mn.value == "eori"
 		{
 			valid = operandIsImmediate(a) and (y == "sr" or y == "ccr")
-			if y == "ccr" { size = Size.Byte }
+			if y == "ccr" { size = m68k.Size.Byte }
 		}
-		if !valid or (mn.size != Size.Invalid and mn.size != size)
+		if !valid or (mn.size != m68k.Size.Invalid and mn.size != size)
 		{
 			ret error("invalid MC68000 status register instruction")
 		}
@@ -233,17 +231,17 @@ extend class Assembler
 		ret nil
 	}
 
-	fn immediateSize(mn:Mnemonic, ops:[]Operand) Size
+	fn immediateSize(mn:Mnemonic, ops:[]Operand) m68k.Size
 	{
 		v = mn.value
-		if v == "btst" or v == "bchg" or v == "bclr" or v == "bset" { ret Size.Byte }
-		if v == "lea" or v == "pea" or v == "moveq" { ret Size.Long }
+		if v == "btst" or v == "bchg" or v == "bclr" or v == "bset" { ret m68k.Size.Byte }
+		if v == "lea" or v == "pea" or v == "moveq" { ret m68k.Size.Long }
 		if len(ops) == 2 and ops[1].reg == RegStatus
 		{
-			if strings.EqualFold(ops[1].raw, "ccr") and v != "move" { ret Size.Byte }
-			ret Size.Word
+			if strings.EqualFold(ops[1].raw, "ccr") and v != "move" { ret m68k.Size.Byte }
+			ret m68k.Size.Word
 		}
-		if mn.size == Size.Invalid { ret Size.Word }
+		if mn.size == m68k.Size.Invalid { ret m68k.Size.Word }
 		ret mn.size
 	}
 }

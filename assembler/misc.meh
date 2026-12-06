@@ -1,8 +1,6 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 extend class Assembler
 {
@@ -38,7 +36,7 @@ extend class Assembler
 		{
 			ret new([]uint16), error("missing 16-bit immediate for STOP")
 		}
-		ret [OPSTOP, src.extensionWords[0]], nil
+		ret [m68k.OPSTOP, src.extensionWords[0]], nil
 	}
 
 	fn assembleMiscNoOp(mn:Mnemonic, operands:[]Operand) []uint16, error
@@ -49,9 +47,9 @@ extend class Assembler
 		}
 		match mn.value
 		{
-			case "reset": ret [OPRESET], nil
-			case "nop": ret [OPNOP], nil
-			case "illegal": ret [OPILLEGAL], nil
+			case "reset": ret [m68k.OPRESET], nil
+			case "nop": ret [m68k.OPNOP], nil
+			case "illegal": ret [m68k.OPILLEGAL], nil
 			default: ret new([]uint16), error("unknown zero-operand misc instruction: " + mn.value)
 		}
 	}
@@ -64,21 +62,21 @@ extend class Assembler
 		}
 		op1 = operands[0]
 		op2 = operands[1]
-		opword:int64 = int64(OPEXG)
+		opword:int64 = int64(m68k.OPEXG)
 
-		if op1.mode == ModeData and op2.mode == ModeData
+		if op1.mode == m68k.ModeData and op2.mode == m68k.ModeData
 		{
 			opword |= 0x0040
 		}
-		else if op1.mode == ModeAddr and op2.mode == ModeAddr
+		else if op1.mode == m68k.ModeAddr and op2.mode == m68k.ModeAddr
 		{
 			opword |= 0x0048
 		}
-		else if op1.mode == ModeData and op2.mode == ModeAddr
+		else if op1.mode == m68k.ModeData and op2.mode == m68k.ModeAddr
 		{
 			opword |= 0x0088
 		}
-		else if op1.mode == ModeAddr and op2.mode == ModeData
+		else if op1.mode == m68k.ModeAddr and op2.mode == m68k.ModeData
 		{
 			opword |= 0x0088
 			tmp = op1
@@ -107,36 +105,36 @@ extend class Assembler
 		match v
 		{
 			case "clr":
-				opword, err = applyCommonSize(int64(OPCLR), mn.size)
+				opword, err = applyCommonSize(int64(m68k.OPCLR), mn.size)
 			case "neg":
-				opword, err = applyCommonSize(int64(OPNEG), mn.size)
+				opword, err = applyCommonSize(int64(m68k.OPNEG), mn.size)
 			case "negx":
-				opword, err = applyCommonSize(int64(OPNEGX), mn.size)
+				opword, err = applyCommonSize(int64(m68k.OPNEGX), mn.size)
 			case "swap":
 			{
-				if dst.mode != ModeData
+				if dst.mode != m68k.ModeData
 				{
 					ret new([]uint16), error("SWAP requires a data register")
 				}
-				opword = int64(OPSWAP) | int64(dst.reg)
+				opword = int64(m68k.OPSWAP) | int64(dst.reg)
 			}
 			case "ext":
 			{
-				if dst.mode != ModeData
+				if dst.mode != m68k.ModeData
 				{
 					ret new([]uint16), error("EXT requires a data register")
 				}
-				opword = int64(OPEXT)
+				opword = int64(m68k.OPEXT)
 				match mn.size
 				{
-					case Size.Word, Size.Invalid: opword |= 0x0080
-					case Size.Long: opword |= 0x00C0
+					case m68k.Size.Word, m68k.Size.Invalid: opword |= 0x0080
+					case m68k.Size.Long: opword |= 0x00C0
 					default: ret new([]uint16), error("EXT only supports .w and .l sizes")
 				}
 				opword |= int64(dst.reg)
 			}
 			case "tas":
-				opword = int64(OPTAS)
+				opword = int64(m68k.OPTAS)
 			default:
 				ret new([]uint16), error("unsupported misc one-op instruction: " + mn.value)
 		}
@@ -149,7 +147,7 @@ extend class Assembler
 		eaSize = mn.size
 		if v == "tas"
 		{
-			eaSize = Size.Byte
+			eaSize = m68k.Size.Byte
 		}
 
 		eaBits, extWords, err2 = self.encodeEA(dst, eaSize)

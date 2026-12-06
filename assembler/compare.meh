@@ -1,8 +1,6 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 extend class Assembler
 {
@@ -25,7 +23,7 @@ extend class Assembler
 
 	fn assembleCmpm(mn:Mnemonic, operands:[]Operand) []uint16, error
 	{
-		if len(operands) != 2 or operands[0].mode != ModeAddrPostInc or operands[1].mode != ModeAddrPostInc
+		if len(operands) != 2 or operands[0].mode != m68k.ModeAddrPostInc or operands[1].mode != m68k.ModeAddrPostInc
 		{
 			ret new([]uint16), error("CMPM requires two postincrement address registers")
 		}
@@ -59,13 +57,13 @@ extend class Assembler
 
 	fn assembleCmp(mn:Mnemonic, src:Operand, dst:Operand) []uint16, error
 	{
-		if dst.mode == ModeAddr { ret self.assembleCmpa(mn, src, dst) }
-		if dst.mode != ModeData
+		if dst.mode == m68k.ModeAddr { ret self.assembleCmpa(mn, src, dst) }
+		if dst.mode != m68k.ModeData
 		{
 			ret new([]uint16), error("CMP destination must be a data register")
 		}
 
-		opword, err = applyCommonSize(int64(OPCMP), mn.size)
+		opword, err = applyCommonSize(int64(m68k.OPCMP), mn.size)
 		if err != nil
 		{
 			ret new([]uint16), err
@@ -85,12 +83,12 @@ extend class Assembler
 
 	fn assembleCmpa(mn:Mnemonic, src:Operand, dst:Operand) []uint16, error
 	{
-		if dst.mode != ModeAddr
+		if dst.mode != m68k.ModeAddr
 		{
 			ret new([]uint16), error("CMPA destination must be an address register")
 		}
 
-		opword, err = applyAddrSize(int64(OPCMPA), mn.size)
+		opword, err = applyAddrSize(int64(m68k.OPCMPA), mn.size)
 		if err != nil
 		{
 			ret new([]uint16), err
@@ -115,7 +113,7 @@ extend class Assembler
 			ret new([]uint16), error("CMPI source must be immediate")
 		}
 
-		opword, err = applyCommonSize(int64(OPCMPI), mn.size)
+		opword, err = applyCommonSize(int64(m68k.OPCMPI), mn.size)
 		if err != nil
 		{
 			ret new([]uint16), err
@@ -139,12 +137,12 @@ extend class Assembler
 		}
 		op = operands[0]
 
-		if op.mode == ModeAddr
+		if op.mode == m68k.ModeAddr
 		{
 			ret new([]uint16), error("TST cannot test an address register directly")
 		}
 
-		opword, err = applyCommonSize(int64(OPTST), mn.size)
+		opword, err = applyCommonSize(int64(m68k.OPTST), mn.size)
 		if err != nil
 		{
 			ret new([]uint16), err
@@ -169,15 +167,15 @@ extend class Assembler
 		src = operands[0]
 		dst = operands[1]
 
-		if dst.mode != ModeData
+		if dst.mode != m68k.ModeData
 		{
 			ret new([]uint16), error("CHK destination must be a data register")
 		}
 
-		opword:int64 = int64(OPCHK)
+		opword:int64 = int64(m68k.OPCHK)
 		opword |= int64(dst.reg) << 9
 
-		eaBits, ext, err = self.encodeEA(src, Size.Word)
+		eaBits, ext, err = self.encodeEA(src, m68k.Size.Word)
 		if err != nil
 		{
 			ret new([]uint16), err

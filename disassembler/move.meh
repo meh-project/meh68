@@ -1,6 +1,5 @@
 @mod disassembler
 @inc m68k
-@dot m68k
 
 fn decodeMoveGeneral(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
@@ -23,14 +22,14 @@ fn decodeMoveGeneral(op:uint16, pc:int64, code:[]byte) string, string, int64
 		ret "dc.w", format("0x{:04x}", op), 0
 	}
 
-	srcEA = uint16(((op >> 3) & RegMask) << 3) | uint16(op & RegMask)
-	dstEA = uint16(((op >> 6) & RegMask) << 3) | uint16((op >> 9) & RegMask)
+	srcEA = uint16(((op >> 3) & m68k.RegMask) << 3) | uint16(op & m68k.RegMask)
+	dstEA = uint16(((op >> 6) & m68k.RegMask) << 3) | uint16((op >> 9) & m68k.RegMask)
 	eaSize:int64 = 0
 	if sizeBits == 2 { eaSize = 2 }
 	else if sizeBits == 3 { eaSize = 1 }
 	srcText, cons1 = decodeEA(srcEA, pc, code, eaSize)
 	dstText, cons2 = decodeEA(dstEA, pc + cons1, code, eaSize)
-	dstMode = (op >> 6) & RegMask
+	dstMode = (op >> 6) & m68k.RegMask
 
 	if dstMode == 1
 	{
@@ -55,15 +54,15 @@ fn decodeMovem(op:uint16, pc:int64, code:[]byte) string, string, int64
 		size = ".l"
 	}
 
-	ea = op & EAMask
+	ea = op & m68k.EAMask
 	if pc + 2 > len(code)
 	{
 		ret "movem" + size, "?", 0
 	}
-	mask = ReadU16(code, pc)
+	mask = m68k.ReadU16(code, pc)
 
 	eaText, used = decodeEA(ea, pc + 2, code, 0)
-	if !isLoad and (ea >> 3) == ModeAddrPreDec
+	if !isLoad and (ea >> 3) == m68k.ModeAddrPreDec
 	{
 		reversed:uint16 = 0
 		for i = 0; i < 16; i += 1 { reversed = (reversed << 1) | uint16((int64(mask) >> i) & 1) }
@@ -115,7 +114,7 @@ fn decodeMovep(op:uint16, pc:int64, code:[]byte) string, string, int64
 	{
 		ret "movep" + sizeStr, "?", 0
 	}
-	disp = int64(int16(ReadU16(code, pc)))
+	disp = int64(int16(m68k.ReadU16(code, pc)))
 
 	ops = ""
 	if isMemToReg
@@ -131,7 +130,7 @@ fn decodeMovep(op:uint16, pc:int64, code:[]byte) string, string, int64
 
 fn decodeMoveSystemRegister(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
-	if (op & 0xFFF0) == OPMOVEToUSP
+	if (op & 0xFFF0) == m68k.OPMOVEToUSP
 	{
 		reg = int64(op & 7)
 		if (op & 0x0008) != 0
@@ -141,17 +140,17 @@ fn decodeMoveSystemRegister(op:uint16, pc:int64, code:[]byte) string, string, in
 		ret "move.l", format("a{},usp", reg), 0
 	}
 
-	ea = op & EAMask
+	ea = op & m68k.EAMask
 	eaText, used = decodeEA(ea, pc, code, 1)
-	if (op & OpcodeMask) == OPMOVEFromSR
+	if (op & m68k.OpcodeMask) == m68k.OPMOVEFromSR
 	{
 		ret "move", "sr," + eaText, used
 	}
-	if (op & OpcodeMask) == OPMOVEToCCR
+	if (op & m68k.OpcodeMask) == m68k.OPMOVEToCCR
 	{
 		ret "move", eaText + ",ccr", used
 	}
-	if (op & OpcodeMask) == OPMOVEToSR
+	if (op & m68k.OpcodeMask) == m68k.OPMOVEToSR
 	{
 		ret "move", eaText + ",sr", used
 	}

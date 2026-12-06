@@ -1,8 +1,6 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 extend class Assembler
 {
@@ -40,11 +38,11 @@ extend class Assembler
 			opword = 0x8100
 		}
 
-		if src.mode == ModeData and dst.mode == ModeData
+		if src.mode == m68k.ModeData and dst.mode == m68k.ModeData
 		{
 			opword |= (int64(dst.reg) << 9) | int64(src.reg)
 		}
-		else if src.mode == ModeAddrPreDec and dst.mode == ModeAddrPreDec
+		else if src.mode == m68k.ModeAddrPreDec and dst.mode == m68k.ModeAddrPreDec
 		{
 			opword |= (int64(dst.reg) << 9) | (1 << 3) | int64(src.reg)
 		}
@@ -64,9 +62,9 @@ extend class Assembler
 		}
 
 		dst = operands[0]
-		opword:int64 = int64(OPNBCD)
+		opword:int64 = int64(m68k.OPNBCD)
 
-		eaBits, eaExt, err = self.encodeEA(dst, Size.Byte)
+		eaBits, eaExt, err = self.encodeEA(dst, m68k.Size.Byte)
 		if err != nil
 		{
 			ret new([]uint16), err

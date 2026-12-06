@@ -1,27 +1,25 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 fn assembleMoveToUsp(src:Operand) []uint16, error
 {
-	if src.mode != ModeAddr
+	if src.mode != m68k.ModeAddr
 	{
 		ret new([]uint16), error("source for MOVE to USP must be an address register (An)")
 	}
-	opword:int64 = int64(OPMOVEToUSP)
+	opword:int64 = int64(m68k.OPMOVEToUSP)
 	opword |= int64(src.reg)
 	ret [uint16(opword)], nil
 }
 
 fn assembleMoveFromUsp(dst:Operand) []uint16, error
 {
-	if dst.mode != ModeAddr
+	if dst.mode != m68k.ModeAddr
 	{
 		ret new([]uint16), error("destination for MOVE from USP must be an address register (An)")
 	}
-	opword:int64 = int64(OPMOVEFromUSP)
+	opword:int64 = int64(m68k.OPMOVEFromUSP)
 	opword |= int64(dst.reg)
 	ret [uint16(opword)], nil
 }
@@ -92,25 +90,25 @@ extend class Assembler
 			{
 				if strings.EqualFold(op2.raw, "sr")
 				{
-					ret assembleLogicImmediateToSr(int64(OPANDItoSR), op1, "ANDI")
+					ret assembleLogicImmediateToSr(int64(m68k.OPANDItoSR), op1, "ANDI")
 				}
-				ret assembleLogicImmediateToSr(int64(OPANDItoCCR), op1, "ANDI")
+				ret assembleLogicImmediateToSr(int64(m68k.OPANDItoCCR), op1, "ANDI")
 			}
 			case "ori":
 			{
 				if strings.EqualFold(op2.raw, "sr")
 				{
-					ret assembleLogicImmediateToSr(int64(OPORItoSR), op1, "ORI")
+					ret assembleLogicImmediateToSr(int64(m68k.OPORItoSR), op1, "ORI")
 				}
-				ret assembleLogicImmediateToSr(int64(OPORItoCCR), op1, "ORI")
+				ret assembleLogicImmediateToSr(int64(m68k.OPORItoCCR), op1, "ORI")
 			}
 			case "eori":
 			{
 				if strings.EqualFold(op2.raw, "sr")
 				{
-					ret assembleLogicImmediateToSr(int64(OPEORItoSR), op1, "EORI")
+					ret assembleLogicImmediateToSr(int64(m68k.OPEORItoSR), op1, "EORI")
 				}
-				ret assembleLogicImmediateToSr(int64(OPEORItoCCR), op1, "EORI")
+				ret assembleLogicImmediateToSr(int64(m68k.OPEORItoCCR), op1, "EORI")
 			}
 			default:
 				ret new([]uint16), error("unknown status register instruction: " + mn.value)
@@ -119,36 +117,36 @@ extend class Assembler
 
 	fn assembleMoveToSr(src:Operand) []uint16, error
 	{
-		eaBits, eaExt, err = self.encodeEA(src, Size.Word)
+		eaBits, eaExt, err = self.encodeEA(src, m68k.Size.Word)
 		if err != nil
 		{
 			ret new([]uint16), err
 		}
-		opword:int64 = int64(OPMOVEToSR)
+		opword:int64 = int64(m68k.OPMOVEToSR)
 		opword |= int64(eaBits)
 		ret encodeWords(opword, eaExt), nil
 	}
 
 	fn assembleMoveToCcr(src:Operand) []uint16, error
 	{
-		eaBits, eaExt, err = self.encodeEA(src, Size.Word)
+		eaBits, eaExt, err = self.encodeEA(src, m68k.Size.Word)
 		if err != nil
 		{
 			ret new([]uint16), err
 		}
-		opword:int64 = int64(OPMOVEToCCR)
+		opword:int64 = int64(m68k.OPMOVEToCCR)
 		opword |= int64(eaBits)
 		ret encodeWords(opword, eaExt), nil
 	}
 
 	fn assembleMoveFromSr(dst:Operand) []uint16, error
 	{
-		eaBits, eaExt, err = self.encodeEA(dst, Size.Word)
+		eaBits, eaExt, err = self.encodeEA(dst, m68k.Size.Word)
 		if err != nil
 		{
 			ret new([]uint16), err
 		}
-		opword:int64 = int64(OPMOVEFromSR)
+		opword:int64 = int64(m68k.OPMOVEFromSR)
 		opword |= int64(eaBits)
 		ret encodeWords(opword, eaExt), nil
 	}

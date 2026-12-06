@@ -1,24 +1,23 @@
 @mod assembler
 @inc m68k
-@dot m68k
 
-fn applyCommonSize(opword:int64, size:Size) int64, error
+fn applyCommonSize(opword:int64, size:m68k.Size) int64, error
 {
 	match size
 	{
-		case Size.Invalid, Size.Word: ret opword | SizeFieldWord, nil
-		case Size.Byte: ret opword, nil
-		case Size.Long: ret opword | SizeFieldLong, nil
+		case m68k.Size.Invalid, m68k.Size.Word: ret opword | m68k.SizeFieldWord, nil
+		case m68k.Size.Byte: ret opword, nil
+		case m68k.Size.Long: ret opword | m68k.SizeFieldLong, nil
 		default: ret 0, error("unsupported size for this instruction")
 	}
 }
 
-fn applyAddrSize(opword:int64, size:Size) int64, error
+fn applyAddrSize(opword:int64, size:m68k.Size) int64, error
 {
 	match size
 	{
-		case Size.Invalid, Size.Word: ret opword | AddrSizeWord, nil
-		case Size.Long: ret opword | AddrSizeLong, nil
+		case m68k.Size.Invalid, m68k.Size.Word: ret opword | m68k.AddrSizeWord, nil
+		case m68k.Size.Long: ret opword | m68k.AddrSizeLong, nil
 		default: ret 0, error("unsupported size for this instruction")
 	}
 }
@@ -41,51 +40,51 @@ fn encodeWords(opword:int64, lists:...[]uint16) []uint16
 fn reverseByte(b:int64) int64
 {
 	r:int64 = 0
-	v = b & ByteMask
+	v = b & m68k.ByteMask
 	for i = 0; i < 8; i += 1
 	{
 		r = (r << 1) | (v & 1)
 		v = v >> 1
 	}
-	ret r & ByteMask
+	ret r & m68k.ByteMask
 }
 
 fn reverseMovemMask(mask:uint16) uint16
 {
 	m = int64(mask)
-	d = reverseByte(m & ByteMask)
-	a = reverseByte((m >> 8) & ByteMask)
+	d = reverseByte(m & m68k.ByteMask)
+	a = reverseByte((m >> 8) & m68k.ByteMask)
 	ret uint16((d << 8) | a)
 }
 
 extend class Assembler
 {
-	fn encodeEA(op:Operand, size:Size) uint16, []uint16, error
+	fn encodeEA(op:Operand, size:m68k.Size) uint16, []uint16, error
 	{
 		w:int64 = 0
 		exts:[]uint16 = new([]uint16)
 
 		match op.mode
 		{
-			case ModeData, ModeAddr, ModeAddrInd, ModeAddrPostInc, ModeAddrPreDec:
+			case m68k.ModeData, m68k.ModeAddr, m68k.ModeAddrInd, m68k.ModeAddrPostInc, m68k.ModeAddrPreDec:
 				w = (int64(op.mode) << 3) | int64(op.reg)
-			case ModeAddrDisp, ModeAddrIndex:
+			case m68k.ModeAddrDisp, m68k.ModeAddrIndex:
 			{
 				w = (int64(op.mode) << 3) | int64(op.reg)
 				exts = op.extensionWords
 			}
-			case ModeOther:
+			case m68k.ModeOther:
 			{
 				match op.reg
 				{
-					case ModeAbsShort, ModeAbsLong, ModePCRelative, RegPCIndex:
+					case m68k.ModeAbsShort, m68k.ModeAbsLong, m68k.ModePCRelative, m68k.RegPCIndex:
 					{
-						w = (int64(ModeOther) << 3) | int64(op.reg)
+						w = (int64(m68k.ModeOther) << 3) | int64(op.reg)
 						exts = op.extensionWords
 					}
-					case ModeImmediate:
+					case m68k.ModeImmediate:
 					{
-						w = (int64(ModeOther) << 3) | int64(ModeImmediate)
+						w = (int64(m68k.ModeOther) << 3) | int64(m68k.ModeImmediate)
 						val, err = self.parseConstant(op.raw)
 						if err != nil
 						{
@@ -93,9 +92,9 @@ extend class Assembler
 						}
 						match size
 						{
-							case Size.Byte: exts = [uint16(val & ByteMask)]
-							case Size.Word: exts = [uint16(val)]
-							case Size.Long: exts = [uint16(val >> 16), uint16(val)]
+							case m68k.Size.Byte: exts = [uint16(val & m68k.ByteMask)]
+							case m68k.Size.Word: exts = [uint16(val)]
+							case m68k.Size.Long: exts = [uint16(val >> 16), uint16(val)]
 							default: exts = [uint16(val)]
 						}
 					}

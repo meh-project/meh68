@@ -1,6 +1,5 @@
 @mod m68k
 @inc strings
-@dot strings
 
 const OPAND:uint16 = 0xC000
 const OPOR:uint16 = 0x8000

@@ -1,6 +1,5 @@
 @mod disassembler
 @inc m68k
-@dot m68k
 
 fn decodeAdd(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
@@ -11,12 +10,12 @@ fn decodeAdd(op:uint16, pc:int64, code:[]byte) string, string, int64
 	{
 		addrSize:int64 = 1
 		if opmode == 7 { addrSize = 2 }
-		eaText, used = decodeEA(op & EAMask, pc, code, addrSize)
+		eaText, used = decodeEA(op & m68k.EAMask, pc, code, addrSize)
 		ret "adda" + sizeSuffix(addrSize), format("{},a{}", eaText, reg), used
 	}
 	sizeStr = sizeSuffix(size)
-	dir = (op & DirectionBit) != 0
-	eaText, used = decodeEA(op & EAMask, pc, code, size)
+	dir = (op & m68k.DirectionBit) != 0
+	eaText, used = decodeEA(op & m68k.EAMask, pc, code, size)
 
 	if dir
 	{
@@ -34,12 +33,12 @@ fn decodeSub(op:uint16, pc:int64, code:[]byte) string, string, int64
 	{
 		addrSize:int64 = 1
 		if opmode == 7 { addrSize = 2 }
-		eaText, used = decodeEA(op & EAMask, pc, code, addrSize)
+		eaText, used = decodeEA(op & m68k.EAMask, pc, code, addrSize)
 		ret "suba" + sizeSuffix(addrSize), format("{},a{}", eaText, reg), used
 	}
 	sizeStr = sizeSuffix(size)
-	dir = (op & DirectionBit) != 0
-	eaText, used = decodeEA(op & EAMask, pc, code, size)
+	dir = (op & m68k.DirectionBit) != 0
+	eaText, used = decodeEA(op & m68k.EAMask, pc, code, size)
 
 	if dir
 	{
@@ -51,11 +50,11 @@ fn decodeSub(op:uint16, pc:int64, code:[]byte) string, string, int64
 fn decodeAddxSubx(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
 	base = ""
-	if (op & 0xF100) == OPADDX
+	if (op & 0xF100) == m68k.OPADDX
 	{
 		base = "addx"
 	}
-	else if (op & 0xF100) == OPSUBX
+	else if (op & 0xF100) == m68k.OPSUBX
 	{
 		base = "subx"
 	}
@@ -88,11 +87,11 @@ fn decodeAddxSubx(op:uint16, pc:int64, code:[]byte) string, string, int64
 fn decodeMulDiv(op:uint16, pc:int64, code:[]byte) string, string, int64
 {
 	mn = ""
-	if (op & HighNibbleMask) == OPAND { mn = "mulu.w"; if (op & DirectionBit) != 0 { mn = "muls.w" } }
-	else { mn = "divu.w"; if (op & DirectionBit) != 0 { mn = "divs.w" } }
+	if (op & m68k.HighNibbleMask) == m68k.OPAND { mn = "mulu.w"; if (op & m68k.DirectionBit) != 0 { mn = "muls.w" } }
+	else { mn = "divu.w"; if (op & m68k.DirectionBit) != 0 { mn = "divs.w" } }
 
 	reg = int64((op >> 9) & 7)
-	ea = op & EAMask
+	ea = op & m68k.EAMask
 	eaText, used = decodeEA(ea, pc, code, 1)
 
 	ret mn, format("{},d{}", eaText, reg), used
@@ -101,7 +100,7 @@ fn decodeMulDiv(op:uint16, pc:int64, code:[]byte) string, string, int64
 fn decodeBcd(op:uint16) string, string, int64
 {
 	mn = "sbcd"
-	if (op & HighNibbleMask) == OPAND { mn = "abcd" }
+	if (op & m68k.HighNibbleMask) == m68k.OPAND { mn = "abcd" }
 	src = int64(op & 7)
 	dst = int64((op >> 9) & 7)
 	if (op & 8) != 0 { ret mn, format("-(a{}),-(a{})", src, dst), 0 }

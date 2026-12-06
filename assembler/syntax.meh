@@ -1,6 +1,5 @@
 @mod assembler
 @inc strings
-@dot strings
 
 // cleanLine strips comments outside quotes and checks delimiters before parsing.
 fn cleanLine(line:string) string, error

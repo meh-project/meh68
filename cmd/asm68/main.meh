@@ -1,17 +1,16 @@
 @mod main
 @inc args
-@dot args
 @inc os
 @inc assembler
 @inc m68k
 
 fn main()
 {
-	root = new Command("asm68", "Assemble MC68000 source into a flat big-endian binary")
+	root = new args.Command("asm68", "Assemble MC68000 source into a flat big-endian binary")
 	root.addPosList("SOURCE", "Source file(s) to assemble, in order")
 	root.addStr("o", "out", "Binary output file (default: hexdump to stdout)", "")
 
-	root.setHandler(fn (opt:ArgParser, _rest:[]string) error
+	root.setHandler(fn (opt:args.ArgParser, _rest:[]string) error
 	{
 		files = opt.getPosStrList("SOURCE")
 		if len(files) == 0
@@ -51,7 +50,7 @@ fn main()
 		ret nil
 	})
 
-	e = RunApp(root, argv)
+	e = args.RunApp(root, argv)
 	if e != nil
 	{
 		errOut = os.Stderr()

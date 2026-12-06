@@ -2,7 +2,7 @@
 
 fn decodeShiftRotateGeneric(op:uint16) string, string, int64
 {
-	isLeft = (op & DirectionBit) != 0
+	isLeft = (op & m68k.DirectionBit) != 0
 	opType = int64((op >> 3) & 3)
 	if isLeft { opType += 4 }
 	mnBases = ["asr", "lsr", "roxr", "ror", "asl", "lsl", "roxl", "rol"]
@@ -18,6 +18,6 @@ fn decodeMemoryShiftRotate(op:uint16, pc:int64, code:[]byte) string, string, int
 {
 	names = ["asr.w", "asl.w", "lsr.w", "lsl.w", "roxr.w", "roxl.w", "ror.w", "rol.w"]
 	mn = names[int64((op >> 8) & 7)]
-	ops, used = decodeEA(op & EAMask, pc, code, 1)
+	ops, used = decodeEA(op & m68k.EAMask, pc, code, 1)
 	ret mn, ops, used
 }

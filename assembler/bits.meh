@@ -1,8 +1,6 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 fn shiftRotateType(name:string) int64
 {
@@ -37,21 +35,21 @@ extend class Assembler
 
 	fn assembleShiftRotate(mn:Mnemonic, operands:[]Operand) []uint16, error
 	{
-		opword:int64 = int64(OPShiftRotateBase)
+		opword:int64 = int64(m68k.OPShiftRotateBase)
 		mnLower = strings.ToLower(mn.value)
 		opword |= shiftRotateType(mnLower)
 
 		if len(operands) == 1
 		{
-			if mn.size != Size.Word and mn.size != Size.Invalid
+			if mn.size != m68k.Size.Word and mn.size != m68k.Size.Invalid
 			{
 				ret new([]uint16), error(mn.value + " on memory must be word-sized")
 			}
 			// Memory forms put the operation in bits 10..9, rather than 4..3.
-			opword = int64(OPShiftRotateBase) | (shiftRotateType(mnLower) & 0x0100) | ((shiftRotateType(mnLower) & 0x0018) << 6) | 0x00C0
+			opword = int64(m68k.OPShiftRotateBase) | (shiftRotateType(mnLower) & 0x0100) | ((shiftRotateType(mnLower) & 0x0018) << 6) | 0x00C0
 			dst = operands[0]
 
-			eaBits, ext, err = self.encodeEA(dst, Size.Word)
+			eaBits, ext, err = self.encodeEA(dst, m68k.Size.Word)
 			if err != nil
 			{
 				ret new([]uint16), err
@@ -64,7 +62,7 @@ extend class Assembler
 		{
 			src = operands[0]
 			dst = operands[1]
-			if dst.mode != ModeData
+			if dst.mode != m68k.ModeData
 			{
 				ret new([]uint16), error("destination of " + mn.value + " must be a data register")
 			}
@@ -89,7 +87,7 @@ extend class Assembler
 				}
 				opword |= (count % 8) << 9
 			}
-			else if src.mode == ModeData
+			else if src.mode == m68k.ModeData
 			{
 				opword |= 0x0020
 				opword |= int64(src.reg) << 9
@@ -116,10 +114,10 @@ extend class Assembler
 		dst = operands[1]
 		mnLower = strings.ToLower(mn.value)
 
-		eaSize = Size.Byte
-		if dst.mode == ModeData
+		eaSize = m68k.Size.Byte
+		if dst.mode == m68k.ModeData
 		{
-			eaSize = Size.Long
+			eaSize = m68k.Size.Long
 		}
 
 		if operandIsImmediate(src)
@@ -130,7 +128,7 @@ extend class Assembler
 				ret new([]uint16), err
 			}
 
-			opword:int64 = int64(BitManipulationStatic)
+			opword:int64 = int64(m68k.BitManipulationStatic)
 			match mnLower
 			{
 				case "bchg": opword = 0x0840
@@ -146,17 +144,17 @@ extend class Assembler
 			opword |= int64(eaBits)
 
 			bitNum = val
-			ext = [uint16(bitNum & ByteMask)]
+			ext = [uint16(bitNum & m68k.ByteMask)]
 
 			ret encodeWords(opword, ext, eaExt), nil
 		}
 
-		if src.mode != ModeData
+		if src.mode != m68k.ModeData
 		{
 			ret new([]uint16), error("source of " + mn.value + " must be data register or immediate")
 		}
 
-		opword:int64 = int64(OPBitManipulationBase)
+		opword:int64 = int64(m68k.OPBitManipulationBase)
 		opword |= int64(src.reg) << 9
 
 		eaBits, eaExt, err = self.encodeEA(dst, eaSize)

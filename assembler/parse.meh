@@ -1,13 +1,11 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 struct Mnemonic
 {
 	value:string
-	size:Size
+	size:m68k.Size
 }
 
 struct Operand
@@ -29,7 +27,7 @@ fn newOperand(raw:string) Operand
 
 fn operandIsImmediate(op:Operand) bool
 {
-	ret op.mode == ModeOther and op.reg == RegImmediate
+	ret op.mode == m68k.ModeOther and op.reg == m68k.RegImmediate
 }
 
 fn parseMnemonic(s:string) Mnemonic, error
@@ -39,9 +37,9 @@ fn parseMnemonic(s:string) Mnemonic, error
 	mn.value = parts[0]
 	if mn.value == "bhs" { mn.value = "bcc" }
 	else if mn.value == "blo" { mn.value = "bcs" }
-	mn.size = Size.Invalid
+	mn.size = m68k.Size.Invalid
 	if len(parts) > 2 { ret mn, error("too many size suffixes") }
-	if len(parts) > 1 and parts[1] == "s" and !IsBranchMnemonic(mn.value)
+	if len(parts) > 1 and parts[1] == "s" and !m68k.IsBranchMnemonic(mn.value)
 	{
 		ret mn, error(".s is only valid for branches")
 	}
@@ -50,11 +48,11 @@ fn parseMnemonic(s:string) Mnemonic, error
 		match parts[1]
 		{
 			case "b", "s":
-				mn.size = Size.Byte
+				mn.size = m68k.Size.Byte
 			case "w":
-				mn.size = Size.Word
+				mn.size = m68k.Size.Word
 			case "l":
-				mn.size = Size.Long
+				mn.size = m68k.Size.Long
 			default:
 				ret mn, error("invalid size suffix: " + parts[1])
 		}
@@ -64,13 +62,13 @@ fn parseMnemonic(s:string) Mnemonic, error
 
 fn isIdentChar(c:byte) bool
 {
-	ret IsDigit(c) or (c >= byte(97) and c <= byte(122)) or
+	ret strings.IsDigit(c) or (c >= byte(97) and c <= byte(122)) or
 		(c >= byte(65) and c <= byte(90)) or c == byte(95)
 }
 
 fn isExprChar(c:byte) bool
 {
-	ret IsHexDigit(c) or c == byte(120) or c == byte(88) or c == byte(36) or c == byte(37) or
+	ret m68k.IsHexDigit(c) or c == byte(120) or c == byte(88) or c == byte(36) or c == byte(37) or
 		c == byte(45) or c == byte(92)
 }
 
@@ -218,7 +216,7 @@ fn parseRadix(s:string, base:int64) int64, bool
 	{
 		c = s[i]
 		d:int64 = -1
-		if IsDigit(c)
+		if strings.IsDigit(c)
 		{
 			d = int64(c - byte(48))
 		}
@@ -246,7 +244,7 @@ fn tryParseStatusReg(s:string) Operand, bool, error
 	if low == "sr" or low == "ccr" or low == "usp"
 	{
 		op = newOperand(s)
-		op.mode = ModeOther
+		op.mode = m68k.ModeOther
 		op.reg = RegStatus
 		ret op, true, nil
 	}
@@ -258,7 +256,7 @@ fn tryParseBareLabel(s:string) Operand, bool, error
 	if isBareLabel(s)
 	{
 		op = newOperand(s)
-		op.mode = ModeOther
+		op.mode = m68k.ModeOther
 		op.reg = RegLabel
 		op.label = strings.ToLower(s)
 		ret op, true, nil
@@ -308,7 +306,7 @@ extend class Assembler
 		if strings.Contains(s, "/") or strings.Contains(s, "-")
 		{
 			op = newOperand(s)
-			op.mode = ModeOther
+			op.mode = m68k.ModeOther
 			op.reg = RegList
 			_, listErr = parseMovemList(s)
 			ret op, listErr
@@ -379,7 +377,7 @@ extend class Assembler
 				if err != nil { ret newOperand(s), false, err }
 				if disp < -32768 or disp > 32767 { ret newOperand(s), false, error("address displacement out of range") }
 				op = newOperand(s)
-				op.mode = ModeAddrDisp
+				op.mode = m68k.ModeAddrDisp
 				op.reg = uint16(regNum(strings.ToLower(strings.Trim(parts[1]))))
 				op.extensionWords = [uint16(disp)]
 				ret op, true, nil
@@ -389,14 +387,14 @@ extend class Assembler
 		if isDataReg(low)
 		{
 			op = newOperand(s)
-			op.mode = ModeData
+			op.mode = m68k.ModeData
 			op.reg = uint16(regNum(low))
 			ret op, true, nil
 		}
 		if isAddrReg(low)
 		{
 			op = newOperand(s)
-			op.mode = ModeAddr
+			op.mode = m68k.ModeAddr
 			op.reg = uint16(regNum(low))
 			ret op, true, nil
 		}
@@ -404,7 +402,7 @@ extend class Assembler
 			isAddrReg(low[1:len(low) - 1])
 		{
 			op = newOperand(s)
-			op.mode = ModeAddrInd
+			op.mode = m68k.ModeAddrInd
 			op.reg = uint16(regNum(low[1:len(low) - 1]))
 			ret op, true, nil
 		}
@@ -412,7 +410,7 @@ extend class Assembler
 			isAddrReg(low[1:len(low) - 2])
 		{
 			op = newOperand(s)
-			op.mode = ModeAddrPostInc
+			op.mode = m68k.ModeAddrPostInc
 			op.reg = uint16(regNum(low[1:len(low) - 2]))
 			ret op, true, nil
 		}
@@ -420,7 +418,7 @@ extend class Assembler
 			isAddrReg(low[2:len(low) - 1])
 		{
 			op = newOperand(s)
-			op.mode = ModeAddrPreDec
+			op.mode = m68k.ModeAddrPreDec
 			op.reg = uint16(regNum(low[2:len(low) - 1]))
 			ret op, true, nil
 		}
@@ -438,7 +436,7 @@ extend class Assembler
 				}
 				if disp < -32768 or disp > 32767 { ret newOperand(s), false, error("address displacement out of range") }
 				op = newOperand(s)
-				op.mode = ModeAddrDisp
+				op.mode = m68k.ModeAddrDisp
 				op.reg = uint16(regNum(low[oi + 1:len(low) - 1]))
 				op.extensionWords = [uint16(disp)]
 				ret op, true, nil
@@ -479,8 +477,8 @@ extend class Assembler
 	fn pcRelativeOperand(raw:string, inner:string) Operand, error
 	{
 		op = newOperand(raw)
-		op.mode = ModeOther
-		op.reg = ModePCRelative
+		op.mode = m68k.ModeOther
+		op.reg = m68k.ModePCRelative
 		if isBareLabel(inner)
 		{
 			op.label = strings.ToLower(inner)
@@ -513,17 +511,17 @@ extend class Assembler
 			{
 				ret newOperand(s), false, err
 			}
-			if !fitsValue(val, Size.Long) or (sz == byte(119) and !fitsValue(val, Size.Word)) { ret newOperand(s), false, error("absolute address out of range") }
+			if !fitsValue(val, m68k.Size.Long) or (sz == byte(119) and !fitsValue(val, m68k.Size.Word)) { ret newOperand(s), false, error("absolute address out of range") }
 			op = newOperand(s)
-			op.mode = ModeOther
+			op.mode = m68k.ModeOther
 			if sz == byte(119)
 			{
-				op.reg = RegAbsShort
+				op.reg = m68k.RegAbsShort
 				op.extensionWords = [uint16(val)]
 			}
 			else
 			{
-				op.reg = RegAbsLong
+				op.reg = m68k.RegAbsLong
 				op.extensionWords = [uint16(val >> 16), uint16(val)]
 			}
 			ret op, true, nil
@@ -539,17 +537,17 @@ extend class Assembler
 			{
 				ret newOperand(s), false, error("invalid hex constant: " + hex)
 			}
-			if !fitsValue(val, Size.Long) or (sz == byte(119) and !fitsValue(val, Size.Word)) { ret newOperand(s), false, error("absolute address out of range") }
+			if !fitsValue(val, m68k.Size.Long) or (sz == byte(119) and !fitsValue(val, m68k.Size.Word)) { ret newOperand(s), false, error("absolute address out of range") }
 			op = newOperand(s)
-			op.mode = ModeOther
+			op.mode = m68k.ModeOther
 			if sz == byte(119)
 			{
-				op.reg = RegAbsShort
+				op.reg = m68k.RegAbsShort
 				op.extensionWords = [uint16(val)]
 			}
 			else
 			{
-				op.reg = RegAbsLong
+				op.reg = m68k.RegAbsLong
 				op.extensionWords = [uint16(val >> 16), uint16(val)]
 			}
 			ret op, true, nil
@@ -563,16 +561,16 @@ extend class Assembler
 				ret newOperand(s), false, error("invalid hex constant: " + s[1:])
 			}
 			op = newOperand(s)
-			op.mode = ModeOther
-			if !fitsValue(val, Size.Long) { ret op, false, error("absolute address out of range") }
-			if val <= WordMask
+			op.mode = m68k.ModeOther
+			if !fitsValue(val, m68k.Size.Long) { ret op, false, error("absolute address out of range") }
+			if val <= m68k.WordMask
 			{
-				op.reg = RegAbsShort
+				op.reg = m68k.RegAbsShort
 				op.extensionWords = [uint16(val)]
 			}
 			else
 			{
-				op.reg = RegAbsLong
+				op.reg = m68k.RegAbsLong
 				op.extensionWords = [uint16(val >> 16), uint16(val)]
 			}
 			ret op, true, nil
@@ -593,10 +591,10 @@ extend class Assembler
 		{
 			ret op, false, err
 		}
-		if !fitsValue(val, Size.Long) { ret op, false, error("immediate out of 32-bit range") }
-		op.mode = ModeOther
-		op.reg = RegImmediate
-		if val > WordMask or val < BranchDispMin
+		if !fitsValue(val, m68k.Size.Long) { ret op, false, error("immediate out of 32-bit range") }
+		op.mode = m68k.ModeOther
+		op.reg = m68k.RegImmediate
+		if val > m68k.WordMask or val < m68k.BranchDispMin
 		{
 			op.extensionWords = [uint16(val >> 16), uint16(val)]
 		}
@@ -610,7 +608,7 @@ extend class Assembler
 	fn parseAddressIndex(raw:string, prefix:string, an:int64, kind:byte, xn:int64, szc:byte) Operand, error
 	{
 		op = newOperand(raw)
-		op.mode = ModeAddrIndex
+		op.mode = m68k.ModeAddrIndex
 		op.reg = uint16(an)
 
 		disp:int64 = 0
@@ -627,15 +625,15 @@ extend class Assembler
 			}
 		}
 
-		ext = disp & ByteMask
+		ext = disp & m68k.ByteMask
 		ext |= (xn << 12)
 		if kind == byte(97)
 		{
-			ext |= int64(SignBit16)
+			ext |= int64(m68k.SignBit16)
 		}
 		if szc == byte(108)
 		{
-			ext |= int64(BitManipulationStatic)
+			ext |= int64(m68k.BitManipulationStatic)
 		}
 		op.extensionWords = [uint16(ext)]
 		ret op, nil
@@ -644,8 +642,8 @@ extend class Assembler
 	fn parsePCRelIndex(raw:string, prefix:string, kind:byte, xn:int64, szc:byte) Operand, error
 	{
 		op = newOperand(raw)
-		op.mode = ModeOther
-		op.reg = RegPCIndex
+		op.mode = m68k.ModeOther
+		op.reg = m68k.RegPCIndex
 
 		if isBareLabel(prefix) { op.label = strings.ToLower(prefix); prefix = "" }
 		disp:int64 = 0
@@ -662,15 +660,15 @@ extend class Assembler
 			}
 		}
 
-		ext = disp & ByteMask
+		ext = disp & m68k.ByteMask
 		ext |= (xn << 12)
 		if kind == byte(97)
 		{
-			ext |= int64(SignBit16)
+			ext |= int64(m68k.SignBit16)
 		}
 		if szc == byte(108)
 		{
-			ext |= int64(BitManipulationStatic)
+			ext |= int64(m68k.BitManipulationStatic)
 		}
 		op.extensionWords = [uint16(ext)]
 		ret op, nil
@@ -783,7 +781,7 @@ fn allHex(s:string) bool
 	}
 	for i = 0; i < len(s); i += 1
 	{
-		if !IsHexDigit(s[i])
+		if !m68k.IsHexDigit(s[i])
 		{
 			ret false
 		}

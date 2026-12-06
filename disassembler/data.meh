@@ -1,6 +1,5 @@
 @mod disassembler
 @inc strings
-@dot strings
 
 fn formatZeroRun(n:int64) string
 {

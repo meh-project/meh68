@@ -1,8 +1,6 @@
 @mod disassembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 fn sizeSuffix(bits:int64) string
 {
@@ -122,7 +120,7 @@ fn readImmediateBySize(code:[]byte, pc:int64, size:int64) string, int64
 		{
 			ret "#<trunc>", 0
 		}
-		w = int64(int16(ReadU16(code, pc)))
+		w = int64(int16(m68k.ReadU16(code, pc)))
 		if w >= 0 and w <= 255
 		{
 			ret format("#{}", w), 2
@@ -135,7 +133,7 @@ fn readImmediateBySize(code:[]byte, pc:int64, size:int64) string, int64
 		{
 			ret "#<trunc>", 0
 		}
-		l = ReadU32(code, pc)
+		l = m68k.ReadU32(code, pc)
 		ret format("#${:x}", l), 4
 	}
 	ret "#?", 0
@@ -172,7 +170,7 @@ fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 		{
 			ret format("?,a{}", reg), 0
 		}
-		disp = int64(int16(ReadU16(code, pc)))
+		disp = int64(int16(m68k.ReadU16(code, pc)))
 		ret format("{}(a{})", formatSignedDisp(disp), reg), 2
 	}
 	if mode == 6
@@ -181,16 +179,16 @@ fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 		{
 			ret format("?,a{},x?", reg), 0
 		}
-		ext = ReadU16(code, pc)
+		ext = m68k.ReadU16(code, pc)
 		disp = int64(int8(byte(ext)))
 		idx = int64((ext >> 12) & 7)
 		sizeChar = "w"
-		if (ext & BitManipulationStatic) != 0
+		if (ext & m68k.BitManipulationStatic) != 0
 		{
 			sizeChar = "l"
 		}
 		regType = "d"
-		if (ext & SignBit16) != 0
+		if (ext & m68k.SignBit16) != 0
 		{
 			regType = "a"
 		}
@@ -203,7 +201,7 @@ fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 		{
 			ret "(?.w)", 0
 		}
-		addr = ReadU16(code, pc)
+		addr = m68k.ReadU16(code, pc)
 		ret format("${:x}.w", addr), 2
 	}
 	if reg == 1
@@ -212,7 +210,7 @@ fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 		{
 			ret "(?.l)", 0
 		}
-		addr = ReadU32(code, pc)
+		addr = m68k.ReadU32(code, pc)
 		ret format("${:x}.l", addr), 4
 	}
 	if reg == 2
@@ -221,7 +219,7 @@ fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 		{
 			ret "(?,pc)", 0
 		}
-		disp = int64(int16(ReadU16(code, pc)))
+		disp = int64(int16(m68k.ReadU16(code, pc)))
 		ret format("({},pc)", formatSignedDisp(disp)), 2
 	}
 	if reg == 3
@@ -230,16 +228,16 @@ fn decodeEA(ea:uint16, pc:int64, code:[]byte, size:int64) string, int64
 		{
 			ret "?,pc,xn", 0
 		}
-		ext = ReadU16(code, pc)
+		ext = m68k.ReadU16(code, pc)
 		disp = int64(int8(byte(ext)))
 		idx = int64((ext >> 12) & 7)
 		sizeChar = "w"
-		if (ext & BitManipulationStatic) != 0
+		if (ext & m68k.BitManipulationStatic) != 0
 		{
 			sizeChar = "l"
 		}
 		regType = "d"
-		if (ext & SignBit16) != 0
+		if (ext & m68k.SignBit16) != 0
 		{
 			regType = "a"
 		}
@@ -325,7 +323,7 @@ fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32
 				j += 1
 			}
 			k = j
-			for k < len(operands) and IsDigit(operands[k])
+			for k < len(operands) and strings.IsDigit(operands[k])
 			{
 				k += 1
 			}
@@ -364,6 +362,6 @@ fn resolvePCRelativeOperands(operands:string, instrAddr:int64, labels:map[uint32
 fn relativeInstructionBase(inst:Instruction) int64
 {
 	addr = int64(inst.address)
-	if strings.HasPrefix(inst.mnemonic, "movem") or (inst.op & HighByteMask) == BitManipulationStatic { addr += 2 }
+	if strings.HasPrefix(inst.mnemonic, "movem") or (inst.op & m68k.HighByteMask) == m68k.BitManipulationStatic { addr += 2 }
 	ret addr
 }

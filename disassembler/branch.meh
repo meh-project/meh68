@@ -1,8 +1,6 @@
 @mod disassembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 fn condName(cond:int64) string
 {
@@ -60,7 +58,7 @@ fn decodeBranch(op:uint16, pc:int64, code:[]byte) string, string, int64
 		name = "b" + condName(cond)
 	}
 
-	disp8 = int64(op) & ByteMask
+	disp8 = int64(op) & m68k.ByteMask
 	if disp8 != 0x00
 	{
 		val = int64(int8(byte(disp8)))
@@ -73,7 +71,7 @@ fn decodeBranch(op:uint16, pc:int64, code:[]byte) string, string, int64
 		{
 			ret name + ".w", "?", 0
 		}
-		w = int64(int16(ReadU16(code, pc)))
+		w = int64(int16(m68k.ReadU16(code, pc)))
 		ret name + ".w", formatDisp(w), 2
 	}
 
@@ -88,7 +86,7 @@ fn decodeJmpJsr(op:uint16, pc:int64, code:[]byte) string, string, int64
 		mn = "jmp"
 	}
 
-	ea = op & EAMask
+	ea = op & m68k.EAMask
 	size:int64 = 1
 	if (ea >> 3) == 7
 	{
@@ -107,7 +105,7 @@ fn decodeScc(op:uint16, pc:int64, code:[]byte) string, string, int64
 	cond = int64((op >> 8) & 0xF)
 	mn = "s" + condName(cond)
 
-	ea = op & EAMask
+	ea = op & m68k.EAMask
 	eaText, used = decodeEA(ea, pc, code, 0)
 	ret mn, eaText, used
 }
@@ -122,7 +120,7 @@ fn decodeDbcc(op:uint16, pc:int64, code:[]byte) string, string, int64
 	{
 		ret mn, format("d{},?", reg), 0
 	}
-	disp = int64(int16(ReadU16(code, pc)))
+	disp = int64(int16(m68k.ReadU16(code, pc)))
 
 	ret mn, format("d{},{}", reg, formatDisp(disp)), 2
 }

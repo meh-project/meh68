@@ -8,7 +8,7 @@ Both tools share the `m68k` opcode, addressing-mode and byte helpers.
 
 ## Build
 
-Use Meh **v0.73.1**, the verified toolchain for this checkout:
+Use Meh **v0.85.0**, the verified toolchain for this checkout:
 
 ```sh
 mehc --version

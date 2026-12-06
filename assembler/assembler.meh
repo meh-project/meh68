@@ -1,8 +1,6 @@
 @mod assembler
 @inc strings
-@dot strings
 @inc m68k
-@dot m68k
 
 const RegLabel:uint16 = 0xFE
 const RegList:uint16 = 0xFD
@@ -181,7 +179,7 @@ extend class Assembler
 				}
 				if len(words) > 0
 				{
-					bytes = WordsToBytes(words)
+					bytes = m68k.WordsToBytes(words)
 					for b = bytes
 					{
 						out.append(b)
@@ -243,7 +241,7 @@ extend class Assembler
 			}
 			else
 			{
-				if IsBranchMnemonic(n.mnemonic.value)
+				if m68k.IsBranchMnemonic(n.mnemonic.value)
 				{
 					verr = self.validateInstruction(n.mnemonic, n.operands)
 					if verr != nil { ret false, verr }
@@ -281,12 +279,12 @@ extend class Assembler
 		for i = 0; i < len(operands); i += 1
 		{
 			op = operands[i]
-			isBareLabel = op.mode == ModeOther and op.reg == RegLabel
-			isExplicitPCRel = op.mode == ModeOther and (op.reg == ModePCRelative or op.reg == RegPCIndex) and op.label != ""
+			isBareLabel = op.mode == m68k.ModeOther and op.reg == RegLabel
+			isExplicitPCRel = op.mode == m68k.ModeOther and (op.reg == m68k.ModePCRelative or op.reg == m68k.RegPCIndex) and op.label != ""
 
 			if isBareLabel or isExplicitPCRel
 			{
-				if IsBranchMnemonic(n.mnemonic.value) { continue }
+				if m68k.IsBranchMnemonic(n.mnemonic.value) { continue }
 				target, ok = self.labels[op.label]
 				if !ok
 				{
@@ -299,30 +297,30 @@ extend class Assembler
 					{
 						ret new([]uint16), error("undefined label: " + op.label)
 					}
-					operands[i].reg = ModeAbsLong
+					operands[i].reg = m68k.ModeAbsLong
 					operands[i].extensionWords = [uint16(0), uint16(0)]
 					continue
 				}
 
-				if finalPass and !fitsValue(target, Size.Long) { ret new([]uint16), error("label address out of 32-bit range: " + op.label) }
+				if finalPass and !fitsValue(target, m68k.Size.Long) { ret new([]uint16), error("label address out of 32-bit range: " + op.label) }
 				offsetPC = pc + 2
 				if n.mnemonic.value == "movem" or (n.mnemonic.value == "btst" and len(operands) == 2 and operandIsImmediate(operands[0])) { offsetPC += 2 }
 				offset = target - offsetPC
 
-				if IsBranchMnemonic(n.mnemonic.value)
+				if m68k.IsBranchMnemonic(n.mnemonic.value)
 				{
 					continue
 				}
 
 				if isExplicitPCRel
 				{
-					if op.reg == RegPCIndex
+					if op.reg == m68k.RegPCIndex
 					{
 						if finalPass and (offset < -128 or offset > 127) { ret new([]uint16), error("PC-index label displacement out of range") }
 						operands[i].extensionWords = [uint16((int64(op.extensionWords[0]) & 0xFF00) | (offset & 255))]
 						continue
 					}
-					if finalPass and (offset < BranchDispMin or offset > BranchDispMax)
+					if finalPass and (offset < m68k.BranchDispMin or offset > m68k.BranchDispMax)
 					{
 						ret new([]uint16), error("pc-relative reference to '" + op.label + "' is out of range")
 					}
@@ -330,14 +328,14 @@ extend class Assembler
 					continue
 				}
 
-				if pcRelativeAllowed(n.mnemonic, i, len(operands)) and offset >= BranchDispMin and offset <= BranchDispMax
+				if pcRelativeAllowed(n.mnemonic, i, len(operands)) and offset >= m68k.BranchDispMin and offset <= m68k.BranchDispMax
 				{
-					operands[i].reg = ModePCRelative
+					operands[i].reg = m68k.ModePCRelative
 					operands[i].extensionWords = [uint16(offset)]
 				}
 				else
 				{
-					operands[i].reg = ModeAbsLong
+					operands[i].reg = m68k.ModeAbsLong
 					operands[i].extensionWords = [uint16(target >> 16), uint16(target)]
 				}
 			}
@@ -353,8 +351,8 @@ extend class Assembler
 			if ierr != nil { ret new([]uint16), ierr }
 			if !fitsValue(val, immSize) { ret new([]uint16), error("immediate out of range for instruction size") }
 			if (n.mnemonic.value == "btst" or n.mnemonic.value == "bchg" or n.mnemonic.value == "bclr" or n.mnemonic.value == "bset") and val < 0 { ret new([]uint16), error("bit number out of range") }
-			if immSize == Size.Long { operands[j].extensionWords = [uint16(val >> 16), uint16(val)] }
-			else if immSize == Size.Byte { operands[j].extensionWords = [uint16(val & 255)] }
+			if immSize == m68k.Size.Long { operands[j].extensionWords = [uint16(val >> 16), uint16(val)] }
+			else if immSize == m68k.Size.Byte { operands[j].extensionWords = [uint16(val & 255)] }
 			else { operands[j].extensionWords = [uint16(val)] }
 		}
 

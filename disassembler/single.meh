@@ -13,24 +13,24 @@ fn decodeSingleOperand(op:uint16, pc:int64, code:[]byte) string, string, int64
 		case 6: mn = "not"
 		case 8:
 		{
-			if (op & OpcodeSubMask) == 0x0040
+			if (op & m68k.OpcodeSubMask) == 0x0040
 			{
 				reg = int64(op & 7)
 				ret "swap", format("d{}", reg), 0
 			}
-			if (op & OpcodeSubMask) == 0x0080
+			if (op & m68k.OpcodeSubMask) == 0x0080
 			{
 				reg = int64(op & 7)
 				ret "ext.w", format("d{}", reg), 0
 			}
-			if (op & OpcodeSubMask) == 0x00C0
+			if (op & m68k.OpcodeSubMask) == 0x00C0
 			{
 				reg = int64(op & 7)
 				ret "ext.l", format("d{}", reg), 0
 			}
 			if (op & 0x00C0) == 0x0000
 			{
-				ea = op & EAMask
+				ea = op & m68k.EAMask
 				eaText, used = decodeEA(ea, pc, code, 0)
 				ret "nbcd", eaText, used
 			}
@@ -41,7 +41,7 @@ fn decodeSingleOperand(op:uint16, pc:int64, code:[]byte) string, string, int64
 
 	sizeField = int64((op >> 6) & 3)
 	sizeStr = sizeSuffix(sizeField)
-	ea = op & EAMask
+	ea = op & m68k.EAMask
 
 	eaText, used = decodeEA(ea, pc, code, sizeField)
 	ret mn + sizeStr, eaText, used
