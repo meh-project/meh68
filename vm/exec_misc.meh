@@ -1,0 +1,591 @@
+@mod vm
+
+extend class CPU
+{
+	fn execGroup4(op:uint16) error
+	{
+		mode = int64((op >> 3) & 7)
+		reg = int64(op & 7)
+
+		// Exact 16-bit opcodes first
+		match op
+		{
+			case 0x4AFC:
+			{
+				// ILLEGAL
+				self.raiseException(VecIllegal, format("illegal instruction at ${:06x}", (self.pc - 2) & AddrMask))
+				ret nil
+			}
+			case 0x4E70:
+			{
+				// RESET
+				if !self.isSupervisor()
+				{
+					self.raiseException(VecPrivilege, "privilege violation on RESET")
+				}
+				ret nil
+			}
+			case 0x4E71:
+				ret nil
+			case 0x4E72:
+			{
+				// STOP #imm
+				if !self.isSupervisor()
+				{
+					self.raiseException(VecPrivilege, "privilege violation on STOP")
+					ret nil
+				}
+				w, err = self.fetch16()
+				if err != nil { ret err }
+				self.setSR(w)
+				self.haltWith(HaltReason.Stopped, format("stopped by STOP #${:04x}", w))
+				ret nil
+			}
+			case 0x4E73:
+			{
+				// RTE
+				if !self.isSupervisor()
+				{
+					self.raiseException(VecPrivilege, "privilege violation on RTE")
+					ret nil
+				}
+				newSR, serr = self.pop16()
+				if serr != nil { ret serr }
+				newPC, perr = self.pop32()
+				if perr != nil { ret perr }
+				self.setSR(newSR)
+				self.pc = newPC & AddrMask
+				ret nil
+			}
+			case 0x4E75:
+			{
+				// RTS
+				newPC, err = self.pop32()
+				if err != nil { ret err }
+				self.pc = newPC & AddrMask
+				ret nil
+			}
+			case 0x4E76:
+			{
+				// TRAPV
+				if self.flag(SROverflow)
+				{
+					self.raiseException(VecTRAPV, "TRAPV overflow trap")
+				}
+				ret nil
+			}
+			case 0x4E77:
+			{
+				// RTR
+				ccr, cerr = self.pop16()
+				if cerr != nil { ret cerr }
+				newPC, perr = self.pop32()
+				if perr != nil { ret perr }
+				self.setCCR(ccr)
+				self.pc = newPC & AddrMask
+				ret nil
+			}
+		}
+
+		// LEA: 0100 An 111 <ea>
+		if (op & 0x01C0) == 0x01C0
+		{
+			an = int64((op >> 9) & 7)
+			ea, eerr = self.resolveEA(mode, reg, 4)
+			if eerr != nil { ret eerr }
+			self.a[an] = ea.addr
+			ret nil
+		}
+
+		// CHK.W: 0100 Dn 110 <ea>
+		if (op & 0x01C0) == 0x0180
+		{
+			dn = int64((op >> 9) & 7)
+			ea, eerr = self.resolveEA(mode, reg, 2)
+			if eerr != nil { ret eerr }
+			bound, rerr = self.readEA(ea, 2)
+			if rerr != nil { ret rerr }
+			val = signExtend(self.d[dn], 2)
+			lim = signExtend(bound, 2)
+			if val < 0
+			{
+				self.setFlag(SRNegative, true)
+				self.raiseException(VecCHK, format("CHK trap: {} < 0", val))
+			}
+			else if val > lim
+			{
+				self.setFlag(SRNegative, false)
+				self.raiseException(VecCHK, format("CHK trap: {} > {}", val, lim))
+			}
+			ret nil
+		}
+
+		// TRAP #0..15: 0100 1110 0100 vvvv
+		if (op & 0xFFF0) == 0x4E40
+		{
+			vec = int64(op & 0xF)
+			if vec == 15 and self.hostTrap15
+			{
+				handler, herr = self.mem.read32(uint32((VecTrapBase + 15) * 4))
+				if herr == nil and handler == 0
+				{
+					self.handleHostTrap15()
+					ret nil
+				}
+			}
+			self.raiseException(VecTrapBase + vec, format("unhandled TRAP #{}", vec))
+			ret nil
+		}
+
+		// LINK An, #d16: 0100 1110 0101 0rrr
+		if (op & 0xFFF8) == 0x4E50
+		{
+			w, err = self.fetch16()
+			if err != nil { ret err }
+			perr = self.push32(self.a[reg])
+			if perr != nil { ret perr }
+			self.a[reg] = self.a[7]
+			self.a[7] = uint32(int64(self.a[7]) + signExtend(uint32(w), 2)) & 0xFFFFFFFF
+			ret nil
+		}
+
+		// UNLK An: 0100 1110 0101 1rrr
+		if (op & 0xFFF8) == 0x4E58
+		{
+			self.a[7] = self.a[reg]
+			val, err = self.pop32()
+			if err != nil { ret err }
+			self.a[reg] = val
+			ret nil
+		}
+
+		// MOVE USP: 0100 1110 0110 drrr
+		if (op & 0xFFF0) == 0x4E60
+		{
+			if !self.isSupervisor()
+			{
+				self.raiseException(VecPrivilege, "privilege violation on MOVE USP")
+				ret nil
+			}
+			if (op & 0x0008) == 0 { self.usp = self.a[reg] }
+			else { self.a[reg] = self.usp }
+			ret nil
+		}
+
+		// JSR (0100 1110 10 <ea>) / JMP (0100 1110 11 <ea>)
+		if (op & 0xFF80) == 0x4E80
+		{
+			ea, eerr = self.resolveEA(mode, reg, 4)
+			if eerr != nil { ret eerr }
+			if (op & 0x0040) == 0
+			{
+				perr = self.push32(self.pc)
+				if perr != nil { ret perr }
+			}
+			self.pc = ea.addr & AddrMask
+			ret nil
+		}
+
+		// SWAP: 0100 1000 0100 0rrr
+		if (op & 0xFFF8) == 0x4840
+		{
+			v = self.d[reg]
+			res = ((v & 0xFFFF) << 16) | ((v >> 16) & 0xFFFF)
+			self.d[reg] = res
+			self.setLogicFlags(res, 4)
+			ret nil
+		}
+
+		// PEA: 0100 1000 01 <ea>
+		if (op & 0xFFC0) == 0x4840
+		{
+			ea, eerr = self.resolveEA(mode, reg, 4)
+			if eerr != nil { ret eerr }
+			ret self.push32(ea.addr)
+		}
+
+		// EXT.W (0100 1000 1000 0rrr) / EXT.L (0100 1000 1100 0rrr)
+		if (op & 0xFFF8) == 0x4880
+		{
+			res = uint32(signExtend(self.d[reg], 1)) & 0xFFFF
+			self.d[reg] = (self.d[reg] & 0xFFFF0000) | res
+			self.setLogicFlags(res, 2)
+			ret nil
+		}
+		if (op & 0xFFF8) == 0x48C0
+		{
+			res = uint32(signExtend(self.d[reg], 2))
+			self.d[reg] = res
+			self.setLogicFlags(res, 4)
+			ret nil
+		}
+
+		// MOVEM: 0100 1d00 1s <ea>
+		if (op & 0xFB80) == 0x4880
+		{
+			ret self.execMovem(op)
+		}
+
+		// NBCD: 0100 1000 00 <ea>
+		if (op & 0xFFC0) == 0x4800
+		{
+			ea, eerr = self.resolveEA(mode, reg, 1)
+			if eerr != nil { ret eerr }
+			val, rerr = self.readEA(ea, 1)
+			if rerr != nil { ret rerr }
+			res = self.bcdSub(0, val)
+			ret self.writeEA(ea, 1, res)
+		}
+
+		// TAS: 0100 1010 11 <ea>
+		if (op & 0xFFC0) == 0x4AC0
+		{
+			ea, eerr = self.resolveEA(mode, reg, 1)
+			if eerr != nil { ret eerr }
+			val, rerr = self.readEA(ea, 1)
+			if rerr != nil { ret rerr }
+			self.setLogicFlags(val, 1)
+			ret self.writeEA(ea, 1, val | 0x80)
+		}
+
+		// MOVE from SR (0100 0000 11 <ea>)
+		if (op & 0xFFC0) == 0x40C0
+		{
+			ea, eerr = self.resolveEA(mode, reg, 2)
+			if eerr != nil { ret eerr }
+			ret self.writeEA(ea, 2, uint32(self.sr))
+		}
+
+		// MOVE to CCR (0100 0100 11 <ea>)
+		if (op & 0xFFC0) == 0x44C0
+		{
+			ea, eerr = self.resolveEA(mode, reg, 2)
+			if eerr != nil { ret eerr }
+			val, rerr = self.readEA(ea, 2)
+			if rerr != nil { ret rerr }
+			self.setCCR(uint16(val & 0xFFFF))
+			ret nil
+		}
+
+		// MOVE to SR (0100 0110 11 <ea>)
+		if (op & 0xFFC0) == 0x46C0
+		{
+			if !self.isSupervisor()
+			{
+				self.raiseException(VecPrivilege, "privilege violation on MOVE to SR")
+				ret nil
+			}
+			ea, eerr = self.resolveEA(mode, reg, 2)
+			if eerr != nil { ret eerr }
+			val, rerr = self.readEA(ea, 2)
+			if rerr != nil { ret rerr }
+			self.setSR(uint16(val & 0xFFFF))
+			ret nil
+		}
+
+		// Single-operand ALU: NEGX(0), CLR(2), NEG(4), NOT(6), TST(A)
+		subOp = int64((op >> 8) & 0xF)
+		sizeBytes = decodeSizeBits(int64((op >> 6) & 3))
+		if sizeBytes == 0 { ret error(format("illegal group 4 opcode ${:04x}", op)) }
+		ea, eerr = self.resolveEA(mode, reg, sizeBytes)
+		if eerr != nil { ret eerr }
+
+		match subOp
+		{
+			case 0:
+			{
+				// NEGX
+				val, rerr = self.readEA(ea, sizeBytes)
+				if rerr != nil { ret rerr }
+				x:uint32 = 0
+				if self.flag(SRExtend) { x = 1 }
+				res = self.subWithFlags(0, val, sizeBytes, x, true, true)
+				ret self.writeEA(ea, sizeBytes, res)
+			}
+			case 2:
+			{
+				// CLR
+				werr = self.writeEA(ea, sizeBytes, 0)
+				if werr != nil { ret werr }
+				self.setLogicFlags(0, sizeBytes)
+				ret nil
+			}
+			case 4:
+			{
+				// NEG
+				val, rerr = self.readEA(ea, sizeBytes)
+				if rerr != nil { ret rerr }
+				res = self.subWithFlags(0, val, sizeBytes, 0, true, false)
+				ret self.writeEA(ea, sizeBytes, res)
+			}
+			case 6:
+			{
+				// NOT
+				val, rerr = self.readEA(ea, sizeBytes)
+				if rerr != nil { ret rerr }
+				res = (val ^ 0xFFFFFFFF) & sizeMask(sizeBytes)
+				self.setLogicFlags(res, sizeBytes)
+				ret self.writeEA(ea, sizeBytes, res)
+			}
+			case 10:
+			{
+				// TST
+				val, rerr = self.readEA(ea, sizeBytes)
+				if rerr != nil { ret rerr }
+				self.setLogicFlags(val, sizeBytes)
+				ret nil
+			}
+			default:
+				ret error(format("illegal group 4 opcode ${:04x}", op))
+		}
+	}
+
+	fn execMovem(op:uint16) error
+	{
+		mask, err = self.fetch16()
+		if err != nil { ret err }
+		toReg = (op & 0x0400) != 0
+		sizeBytes:int64 = 2
+		if (op & 0x0040) != 0 { sizeBytes = 4 }
+		mode = int64((op >> 3) & 7)
+		reg = int64(op & 7)
+
+		if !toReg
+		{
+			// Register -> Memory
+			if mode == 4
+			{
+				// predecrement: bit 0 = A7 .. bit 7 = A0, bit 8 = D7 .. bit 15 = D0
+				addr = self.a[reg]
+				for bit = 0; bit < 16; bit += 1
+				{
+					if (mask & (uint16(1) << uint16(bit))) == 0 { continue }
+					addr = (addr - uint32(sizeBytes)) & 0xFFFFFFFF
+					val:uint32 = 0
+					if bit < 8 { val = self.a[7 - bit] }
+					else { val = self.d[15 - bit] }
+					werr = self.writeMemSized(addr & AddrMask, sizeBytes, val)
+					if werr != nil { ret werr }
+				}
+				self.a[reg] = addr
+				ret nil
+			}
+			ea, eerr = self.resolveEA(mode, reg, sizeBytes)
+			if eerr != nil { ret eerr }
+			addr = ea.addr
+			for bit = 0; bit < 16; bit += 1
+			{
+				if (mask & (uint16(1) << uint16(bit))) == 0 { continue }
+				val:uint32 = 0
+				if bit < 8 { val = self.d[bit] }
+				else { val = self.a[bit - 8] }
+				werr = self.writeMemSized(addr & AddrMask, sizeBytes, val)
+				if werr != nil { ret werr }
+				addr = (addr + uint32(sizeBytes)) & AddrMask
+			}
+			ret nil
+		}
+
+		// Memory -> Register
+		addr:uint32 = 0
+		if mode == 3
+		{
+			addr = self.a[reg]
+		}
+		else
+		{
+			ea, eerr = self.resolveEA(mode, reg, sizeBytes)
+			if eerr != nil { ret eerr }
+			addr = ea.addr
+		}
+		for bit = 0; bit < 16; bit += 1
+		{
+			if (mask & (uint16(1) << uint16(bit))) == 0 { continue }
+			raw, rerr = self.readMemSized(addr & AddrMask, sizeBytes)
+			if rerr != nil { ret rerr }
+			val = raw
+			if sizeBytes == 2 { val = uint32(signExtend(raw, 2)) }
+			if bit < 8 { self.d[bit] = val }
+			else { self.a[bit - 8] = val }
+			addr = (addr + uint32(sizeBytes)) & 0xFFFFFFFF
+		}
+		if mode == 3 { self.a[reg] = addr }
+		ret nil
+	}
+
+	fn execGroup6(op:uint16) error
+	{
+		cc = (op >> 8) & 0xF
+		dispPC = self.pc
+		disp8 = op & 0xFF
+		offset:int64 = 0
+		if disp8 == 0
+		{
+			w, err = self.fetch16()
+			if err != nil { ret err }
+			offset = signExtend(uint32(w), 2)
+		}
+		else
+		{
+			offset = signExtend(uint32(disp8), 1)
+		}
+
+		if cc == 0
+		{
+			// BRA
+			self.pc = uint32(int64(dispPC) + offset) & AddrMask
+			ret nil
+		}
+		if cc == 1
+		{
+			// BSR
+			perr = self.push32(self.pc)
+			if perr != nil { ret perr }
+			self.pc = uint32(int64(dispPC) + offset) & AddrMask
+			ret nil
+		}
+		if self.testCondition(cc)
+		{
+			self.pc = uint32(int64(dispPC) + offset) & AddrMask
+		}
+		ret nil
+	}
+
+	fn execShiftOp(val:uint32, sizeBytes:int64, kind:int64, isLeft:bool, count:int64) uint32
+	{
+		mask = sizeMask(sizeBytes)
+		sb = signBit(sizeBytes)
+		bits = sizeBytes * 8
+		v = val & mask
+
+		if count == 0
+		{
+			self.setFlag(SRCarry, false)
+			self.setFlag(SROverflow, false)
+			self.setFlag(SRNegative, (v & sb) != 0)
+			self.setFlag(SRZero, v == 0)
+			ret v
+		}
+
+		lastOut = false
+		overflow = false
+
+		for i = 0; i < count; i += 1
+		{
+			match kind
+			{
+				case 0:
+				{
+					// AS (arithmetic shift)
+					if isLeft
+					{
+						msb = (v & sb) != 0
+						lastOut = msb
+						v = (v << 1) & mask
+						if ((v & sb) != 0) != msb { overflow = true }
+					}
+					else
+					{
+						lastOut = (v & 1) != 0
+						msbBit = v & sb
+						v = (v >> 1) | msbBit
+					}
+				}
+				case 1:
+				{
+					// LS (logical shift)
+					if isLeft
+					{
+						lastOut = (v & sb) != 0
+						v = (v << 1) & mask
+					}
+					else
+					{
+						lastOut = (v & 1) != 0
+						v = v >> 1
+					}
+				}
+				case 2:
+				{
+					// ROX (rotate through extend)
+					oldX:uint32 = 0
+					if self.flag(SRExtend) { oldX = 1 }
+					if isLeft
+					{
+						lastOut = (v & sb) != 0
+						v = ((v << 1) | oldX) & mask
+					}
+					else
+					{
+						lastOut = (v & 1) != 0
+						v = (v >> 1) | (oldX << uint32(bits - 1))
+					}
+					self.setFlag(SRExtend, lastOut)
+				}
+				case 3:
+				{
+					// RO (rotate)
+					if isLeft
+					{
+						lastOut = (v & sb) != 0
+						v = (v << 1) & mask
+						if lastOut { v |= 1 }
+					}
+					else
+					{
+						lastOut = (v & 1) != 0
+						v = v >> 1
+						if lastOut { v |= sb }
+					}
+				}
+			}
+		}
+
+		self.setFlag(SRCarry, lastOut)
+		if kind == 0 or kind == 1 { self.setFlag(SRExtend, lastOut) }
+		self.setFlag(SROverflow, overflow)
+		self.setFlag(SRNegative, (v & sb) != 0)
+		self.setFlag(SRZero, v == 0)
+		ret v
+	}
+
+	fn execGroupE(op:uint16) error
+	{
+		sizeBits = int64((op >> 6) & 3)
+		isLeft = (op & 0x0100) != 0
+
+		// Memory shift/rotate (always word, count = 1): sizeBits == 3
+		if sizeBits == 3
+		{
+			kind = int64((op >> 9) & 3)
+			mode = int64((op >> 3) & 7)
+			reg = int64(op & 7)
+			ea, eerr = self.resolveEA(mode, reg, 2)
+			if eerr != nil { ret eerr }
+			val, rerr = self.readEA(ea, 2)
+			if rerr != nil { ret rerr }
+			res = self.execShiftOp(val, 2, kind, isLeft, 1)
+			ret self.writeEA(ea, 2, res)
+		}
+
+		// Register shift/rotate
+		sizeBytes = decodeSizeBits(sizeBits)
+		kind = int64((op >> 3) & 3)
+		dn = int64(op & 7)
+		count:int64 = 0
+		if (op & 0x0020) != 0
+		{
+			countReg = int64((op >> 9) & 7)
+			count = int64(self.d[countReg] & 63)
+		}
+		else
+		{
+			count = int64((op >> 9) & 7)
+			if count == 0 { count = 8 }
+		}
+		res = self.execShiftOp(self.d[dn], sizeBytes, kind, isLeft, count)
+		mask = sizeMask(sizeBytes)
+		self.d[dn] = (self.d[dn] & (mask ^ 0xFFFFFFFF)) | res
+		ret nil
+	}
+}

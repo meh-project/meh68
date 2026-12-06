@@ -1,0 +1,248 @@
+@mod main
+@inc test
+@inc strings
+@inc assembler
+@inc vm
+
+fn runAsm(t:test.Tester, label:string, src:string, base:uint32) vm.CPU
+{
+	code, err = assembler.Assemble(src, int64(base))
+	if err != nil
+	{
+		t.fail(format("{}: assemble failed: {}", label, err))
+		ret new vm.CPU(65536)
+	}
+	cpu = new vm.CPU(65536)
+	cpu.reset(base, 0xF000)
+	lerr = cpu.mem.load(base, code)
+	if lerr != nil
+	{
+		t.fail(format("{}: load failed: {}", label, lerr))
+		ret cpu
+	}
+	_ = cpu.run(100000)
+	ret cpu
+}
+
+fn testMoveAndAddressing(t:test.Tester)
+{
+	src = "
+		moveq   #-1,d0
+		move.w  #$1234,d1
+		swap    d1
+		move.w  #$5678,d1
+		lea     buf(pc),a0
+		move.l  d1,(a0)+
+		move.w  #$abcd,(a0)
+		move.l  -(a0),d2
+		move.w  4(a0),d3
+		moveq   #2,d4
+		move.w  0(a0,d4.w),d5
+		exg     d2,d3
+		rts
+	buf:
+		ds.l    4
+	"
+	cpu = runAsm(t, "MoveAndAddressing", src, 0x1000)
+	t.equal(int64(cpu.haltReason), int64(vm.HaltReason.Returned), "clean rts halt")
+	t.equal(int64(cpu.d[0]), int64(0xFFFFFFFF), "moveq sign-extends -1")
+	t.equal(int64(cpu.d[1]), int64(0x12345678), "swap + move.w")
+	t.equal(int64(cpu.d[2]), int64(0x0000ABCD), "exg d2")
+	t.equal(int64(cpu.d[3]), int64(0x12345678), "exg d3")
+	t.equal(int64(cpu.d[5]), int64(0x00005678), "indexed read 0(a0,d4.w)")
+}
+
+fn testArithmeticAndFlags(t:test.Tester)
+{
+	src = "
+		move.l  #$00000010,d0
+		addi.l  #$00000025,d0
+		subq.l  #5,d0
+		move.w  #-6,d1
+		muls.w  #7,d1
+		move.l  #100,d2
+		divu.w  #7,d2
+		move.l  #-100,d3
+		divs.w  #7,d3
+		move.b  #$80,d4
+		ext.w   d4
+		ext.l   d4
+		move.l  #$00000001,d5
+		add.l   #$FFFFFFFF,d5
+		move.l  #0,d6
+		addx.l  d6,d6
+		rts
+	"
+	cpu = runAsm(t, "ArithmeticAndFlags", src, 0x1000)
+	t.equal(int64(cpu.haltReason), int64(vm.HaltReason.Returned), "arith clean rts")
+	t.equal(int64(cpu.d[0]), 0x30, "addi/subq")
+	t.equal(int64(int32(cpu.d[1])), -42, "muls -6*7")
+	t.equal(int64(cpu.d[2] & 0xFFFF), 14, "divu quotient 100/7")
+	t.equal(int64((cpu.d[2] >> 16) & 0xFFFF), 2, "divu remainder 100%7")
+	t.equal(int64(int16(cpu.d[3] & 0xFFFF)), -14, "divs quotient -100/7")
+	t.equal(int64(int16((cpu.d[3] >> 16) & 0xFFFF)), -2, "divs remainder -100%7")
+	t.equal(int64(int32(cpu.d[4])), -128, "ext.w + ext.l")
+	t.equal(int64(cpu.d[6]), 1, "addx carries X flag")
+}
+
+fn testBcdInstructions(t:test.Tester)
+{
+	src = "
+		move.b  #$28,d0
+		move.b  #$37,d1
+		move    #0,ccr
+		abcd    d1,d0
+		move.b  #$50,d2
+		move.b  #$18,d3
+		move    #0,ccr
+		sbcd    d3,d2
+		move.b  #$25,d4
+		move    #0,ccr
+		nbcd    d4
+		rts
+	"
+	cpu = runAsm(t, "BCD", src, 0x1000)
+	t.equal(int64(cpu.d[0] & 0xFF), 0x65, "abcd 28 + 37 = 65")
+	t.equal(int64(cpu.d[2] & 0xFF), 0x32, "sbcd 50 - 18 = 32")
+	t.equal(int64(cpu.d[4] & 0xFF), 0x75, "nbcd 0 - 25 = 75 (with borrow)")
+	t.expect(cpu.flag(vm.SRCarry), "nbcd sets carry")
+}
+
+fn testLogicalBitShift(t:test.Tester)
+{
+	src = "
+		move.l  #$00FF00FF,d0
+		andi.l  #$0F0F0F0F,d0
+		ori.l   #$F0000000,d0
+		eori.l  #$000F0000,d0
+		moveq   #0,d1
+		bset    #5,d1
+		bchg    #0,d1
+		bclr    #5,d1
+		move.w  #$0003,d2
+		lsl.w   #4,d2
+		move.w  #$8000,d3
+		asr.w   #2,d3
+		move.b  #$81,d4
+		rol.b   #1,d4
+		rts
+	"
+	cpu = runAsm(t, "LogicalBitShift", src, 0x1000)
+	t.equal(int64(cpu.d[0]), int64(0xF000000F), "andi/ori/eori")
+	t.equal(int64(cpu.d[1]), 1, "bset/bchg/bclr")
+	t.equal(int64(cpu.d[2] & 0xFFFF), 0x0030, "lsl.w #4")
+	t.equal(int64(cpu.d[3] & 0xFFFF), 0xE000, "asr.w #2 sign-extends")
+	t.equal(int64(cpu.d[4] & 0xFF), 0x03, "rol.b #1")
+}
+
+fn testFlowMovemLinkMovep(t:test.Tester)
+{
+	// Sum 1..10 using DBRA + subroutine call + LINK/UNLK + MOVEM + MOVEP
+	src = "
+		moveq   #0,d0
+		moveq   #9,d1
+	loop:
+		addq.l  #1,d0
+		add.l   d1,d0
+		dbra    d1,loop
+		bsr     double_d0
+		lea     mepbuf(pc),a0
+		move.l  #$11223344,d2
+		movep.l d2,0(a0)
+		movep.l 0(a0),d3
+		rts
+	double_d0:
+		link    a6,#-8
+		movem.l d1/d2,-(sp)
+		add.l   d0,d0
+		movem.l (sp)+,d1/d2
+		unlk    a6
+		rts
+	mepbuf:
+		ds.b    16
+	"
+	cpu = runAsm(t, "FlowMovemLinkMovep", src, 0x1000)
+	t.equal(int64(cpu.haltReason), int64(vm.HaltReason.Returned), "flow clean rts")
+	// 1+9 + 1+8 + ... + 1+0 = 10 + 45 = 55; doubled = 110
+	t.equal(int64(cpu.d[0]), 110, "dbra loop + bsr/link/movem/unlk")
+	t.equal(int64(cpu.d[3]), 0x11223344, "movep.l roundtrip")
+}
+
+fn testExceptionsAndHostTrap(t:test.Tester)
+{
+	// Custom TRAP #0 handler installed in vector table ($0080) + TRAP #15 host output.
+	src = "
+		lea     handler(pc),a0
+		move.l  a0,$80.w
+		trap    #0
+		lea     msg(pc),a1
+		moveq   #14,d0
+		trap    #15
+		moveq   #3,d0
+		move.l  d7,d1
+		trap    #15
+		moveq   #9,d0
+		trap    #15
+	handler:
+		move.l  #42,d7
+		rte
+	msg:
+		dc.b    'val=',0
+	"
+	cpu = runAsm(t, "ExceptionsAndHostTrap", src, 0x1000)
+	t.equal(int64(cpu.haltReason), int64(vm.HaltReason.TrapExit), "TRAP #15 task 9 exit")
+	t.equal(int64(cpu.d[7]), 42, "custom TRAP #0 handler ran and RTEd")
+	t.equalStr(cpu.capturedOutput(), "val=\n42", "TRAP #15 captured output")
+}
+
+fn testDebuggerFeaturesAndFakes(t:test.Tester)
+{
+	src = "
+		moveq   #1,d0
+		bsr     sub
+		move.w  $dff006,d1
+		move.w  $dff006,d2
+		move.b  $bfe001,d3
+		move.w  #$1234,$2000.w
+		rts
+	sub:
+		addq.l  #5,d0
+		rts
+	"
+	code, err = assembler.Assemble(src, 0x1000)
+	if err != nil { t.fail(format("assemble failed: {}", err)); ret }
+
+	cpu = new vm.CPU(65536)
+	cpu.mem.amigaPreset = true
+	cpu.reset(0x1000, 0xF000)
+	_ = cpu.mem.load(0x1000, code)
+
+	// Save snapshot before stepping
+	cpu.saveSnapshot("start")
+
+	// Step moveq #1,d0 then stepOver bsr sub
+	_ = cpu.step()
+	t.equal(int64(cpu.d[0]), 1, "single step moveq")
+	_ = cpu.stepOver(1000)
+	t.equal(int64(cpu.d[0]), 6, "stepOver executed bsr sub")
+
+	// Add write watchpoint at $2000 and run
+	cpu.mem.addWatch(0x2000, vm.WatchKind.Write)
+	reason = cpu.run(1000)
+	t.equal(int64(reason), int64(vm.HaltReason.Watchpoint), "watchpoint triggered on write to $2000")
+	t.expect(cpu.d[1] != cpu.d[2], "Amiga VHPOSR raster counter advances")
+	t.equal(int64(cpu.d[3] & 0xFF), 0xFF, "Amiga CIA-A $bfe001 stub returns $FF")
+	t.expect(len(cpu.backtrace()) > 0, "trace ring recorded executed PCs")
+
+	// Restore snapshot and verify state rolled back
+	t.expect(cpu.restoreSnapshot("start"), "restoreSnapshot succeeded")
+	t.equal(int64(cpu.d[0]), 0, "D0 restored to 0")
+	t.equal(int64(cpu.pc), 0x1000, "PC restored to $1000")
+
+	// Formatting sanity
+	tbl = vm.FormatRegisters(cpu, true, true)
+	t.expect(strings.Contains(tbl, "D0: 00000000"), "register table formats D0")
+	t.expect(strings.Contains(tbl, "A7:"), "register table formats A7")
+	detail = vm.FormatRegisterDetail("d0", 42)
+	t.expect(strings.Contains(detail, "$0000002A") and strings.Contains(detail, "dec=42"), "register detail formats hex+dec+bin")
+}

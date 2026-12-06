@@ -1,0 +1,295 @@
+@mod vm
+
+struct EA
+{
+	isReg:bool
+	isAddr:bool
+	isImm:bool
+	reg:int64
+	addr:uint32
+	imm:uint32
+}
+
+fn sizeMask(sizeBytes:int64) uint32
+{
+	if sizeBytes == 1 { ret 0x000000FF }
+	if sizeBytes == 2 { ret 0x0000FFFF }
+	ret 0xFFFFFFFF
+}
+
+fn signBit(sizeBytes:int64) uint32
+{
+	if sizeBytes == 1 { ret 0x00000080 }
+	if sizeBytes == 2 { ret 0x00008000 }
+	ret 0x80000000
+}
+
+fn signExtend(val:uint32, sizeBytes:int64) int64
+{
+	if sizeBytes == 1
+	{
+		v = val & 0xFF
+		if (v & 0x80) != 0 { ret int64(v) - 256 }
+		ret int64(v)
+	}
+	if sizeBytes == 2
+	{
+		v = val & 0xFFFF
+		if (v & 0x8000) != 0 { ret int64(v) - 65536 }
+		ret int64(v)
+	}
+	ret int64(int32(val))
+}
+
+fn decodeSizeBits(bits:int64) int64
+{
+	match bits & 3
+	{
+		case 0: ret 1
+		case 1: ret 2
+		case 2: ret 4
+		default: ret 0
+	}
+}
+
+extend class CPU
+{
+	fn readMemSized(addr:uint32, sizeBytes:int64) uint32, error
+	{
+		if sizeBytes == 1
+		{
+			v, err = self.mem.read8(addr)
+			ret uint32(v), err
+		}
+		if sizeBytes == 2
+		{
+			v, err = self.mem.read16(addr)
+			ret uint32(v), err
+		}
+		ret self.mem.read32(addr)
+	}
+
+	fn writeMemSized(addr:uint32, sizeBytes:int64, val:uint32) error
+	{
+		if sizeBytes == 1 { ret self.mem.write8(addr, uint8(val & 0xFF)) }
+		if sizeBytes == 2 { ret self.mem.write16(addr, uint16(val & 0xFFFF)) }
+		ret self.mem.write32(addr, val)
+	}
+
+	fn evalIndexExt(base:uint32, ext:uint16) uint32
+	{
+		idxReg = int64((ext >> 12) & 7)
+		isAddr = (ext & 0x8000) != 0
+		isLong = (ext & 0x0800) != 0
+		rawIdx:uint32 = 0
+		if isAddr { rawIdx = self.a[idxReg] }
+		else { rawIdx = self.d[idxReg] }
+		idxVal:int64 = 0
+		if isLong { idxVal = int64(int32(rawIdx)) }
+		else { idxVal = signExtend(rawIdx, 2) }
+		disp = signExtend(uint32(ext & 0xFF), 1)
+		ret uint32(int64(base) + disp + idxVal) & AddrMask
+	}
+
+	fn resolveEA(mode:int64, reg:int64, sizeBytes:int64) EA, error
+	{
+		ea = new EA
+		ea.reg = reg
+		match mode
+		{
+			case 0:
+			{
+				ea.isReg = true
+				ea.isAddr = false
+				ret ea, nil
+			}
+			case 1:
+			{
+				ea.isReg = true
+				ea.isAddr = true
+				ret ea, nil
+			}
+			case 2:
+			{
+				ea.addr = self.a[reg] & AddrMask
+				ret ea, nil
+			}
+			case 3:
+			{
+				step = uint32(sizeBytes)
+				if sizeBytes == 1 and reg == 7 { step = 2 }
+				ea.addr = self.a[reg] & AddrMask
+				self.a[reg] = (self.a[reg] + step) & 0xFFFFFFFF
+				ret ea, nil
+			}
+			case 4:
+			{
+				step = uint32(sizeBytes)
+				if sizeBytes == 1 and reg == 7 { step = 2 }
+				self.a[reg] = (self.a[reg] - step) & 0xFFFFFFFF
+				ea.addr = self.a[reg] & AddrMask
+				ret ea, nil
+			}
+			case 5:
+			{
+				w, err = self.fetch16()
+				if err != nil { ret ea, err }
+				disp = signExtend(uint32(w), 2)
+				ea.addr = uint32(int64(self.a[reg]) + disp) & AddrMask
+				ret ea, nil
+			}
+			case 6:
+			{
+				ext, err = self.fetch16()
+				if err != nil { ret ea, err }
+				ea.addr = self.evalIndexExt(self.a[reg], ext)
+				ret ea, nil
+			}
+			case 7:
+			{
+				match reg
+				{
+					case 0:
+					{
+						w, err = self.fetch16()
+						if err != nil { ret ea, err }
+						ea.addr = uint32(signExtend(uint32(w), 2)) & AddrMask
+						ret ea, nil
+					}
+					case 1:
+					{
+						l, err = self.fetch32()
+						if err != nil { ret ea, err }
+						ea.addr = l & AddrMask
+						ret ea, nil
+					}
+					case 2:
+					{
+						extPC = self.pc
+						w, err = self.fetch16()
+						if err != nil { ret ea, err }
+						disp = signExtend(uint32(w), 2)
+						ea.addr = uint32(int64(extPC) + disp) & AddrMask
+						ret ea, nil
+					}
+					case 3:
+					{
+						extPC = self.pc
+						ext, err = self.fetch16()
+						if err != nil { ret ea, err }
+						ea.addr = self.evalIndexExt(extPC, ext)
+						ret ea, nil
+					}
+					case 4:
+					{
+						ea.isImm = true
+						if sizeBytes == 4
+						{
+							l, err = self.fetch32()
+							if err != nil { ret ea, err }
+							ea.imm = l
+							ret ea, nil
+						}
+						w, err = self.fetch16()
+						if err != nil { ret ea, err }
+						if sizeBytes == 1 { ea.imm = uint32(w & 0xFF) }
+						else { ea.imm = uint32(w) }
+						ret ea, nil
+					}
+					default:
+						ret ea, error(format("invalid EA mode 7/{}", reg))
+				}
+			}
+			default:
+				ret ea, error(format("invalid EA mode {}", mode))
+		}
+	}
+
+	fn readEA(ea:EA, sizeBytes:int64) uint32, error
+	{
+		if ea.isImm { ret ea.imm & sizeMask(sizeBytes), nil }
+		if ea.isReg
+		{
+			if ea.isAddr { ret self.a[ea.reg] & sizeMask(sizeBytes), nil }
+			ret self.d[ea.reg] & sizeMask(sizeBytes), nil
+		}
+		ret self.readMemSized(ea.addr, sizeBytes)
+	}
+
+	fn writeEA(ea:EA, sizeBytes:int64, val:uint32) error
+	{
+		if ea.isImm { ret error("cannot write to immediate operand") }
+		if ea.isReg
+		{
+			if ea.isAddr
+			{
+				if sizeBytes == 2 { self.a[ea.reg] = uint32(signExtend(val, 2)) }
+				else { self.a[ea.reg] = val }
+				ret nil
+			}
+			mask = sizeMask(sizeBytes)
+			self.d[ea.reg] = (self.d[ea.reg] & (mask ^ 0xFFFFFFFF)) | (val & mask)
+			ret nil
+		}
+		ret self.writeMemSized(ea.addr, sizeBytes, val)
+	}
+
+	fn setLogicFlags(val:uint32, sizeBytes:int64)
+	{
+		masked = val & sizeMask(sizeBytes)
+		self.setFlag(SRNegative, (masked & signBit(sizeBytes)) != 0)
+		self.setFlag(SRZero, masked == 0)
+		self.setFlag(SROverflow, false)
+		self.setFlag(SRCarry, false)
+	}
+
+	fn addWithFlags(dst:uint32, src:uint32, sizeBytes:int64, carryIn:uint32, setX:bool, stickyZ:bool) uint32
+	{
+		mask = sizeMask(sizeBytes)
+		sb = signBit(sizeBytes)
+		d = uint64(dst & mask)
+		s = uint64(src & mask)
+		sum = d + s + uint64(carryIn)
+		res = uint32(sum) & mask
+		carry = sum > uint64(mask)
+		overflow = ((((dst ^ src) ^ 0xFFFFFFFF) & (dst ^ res)) & sb) != 0
+		self.setFlag(SRCarry, carry)
+		if setX { self.setFlag(SRExtend, carry) }
+		self.setFlag(SROverflow, overflow)
+		self.setFlag(SRNegative, (res & sb) != 0)
+		if stickyZ
+		{
+			if res != 0 { self.setFlag(SRZero, false) }
+		}
+		else
+		{
+			self.setFlag(SRZero, res == 0)
+		}
+		ret res
+	}
+
+	fn subWithFlags(dst:uint32, src:uint32, sizeBytes:int64, borrowIn:uint32, setX:bool, stickyZ:bool) uint32
+	{
+		mask = sizeMask(sizeBytes)
+		sb = signBit(sizeBytes)
+		d = uint64(dst & mask)
+		s = uint64(src & mask) + uint64(borrowIn)
+		diff = (d - s) & uint64(mask)
+		res = uint32(diff)
+		borrow = s > d
+		overflow = (((dst ^ src) & (dst ^ res)) & sb) != 0
+		self.setFlag(SRCarry, borrow)
+		if setX { self.setFlag(SRExtend, borrow) }
+		self.setFlag(SROverflow, overflow)
+		self.setFlag(SRNegative, (res & sb) != 0)
+		if stickyZ
+		{
+			if res != 0 { self.setFlag(SRZero, false) }
+		}
+		else
+		{
+			self.setFlag(SRZero, res == 0)
+		}
+		ret res
+	}
+}

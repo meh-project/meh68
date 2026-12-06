@@ -1,0 +1,168 @@
+@mod vm
+
+extend class CPU
+{
+	fn step() error
+	{
+		if self.halted { ret nil }
+		if self.pc == SentinelReturnAddr
+		{
+			self.haltWith(HaltReason.Returned, "program returned cleanly via RTS")
+			ret nil
+		}
+
+		instPC = self.pc
+		self.recordPC(instPC)
+		self.mem.clearWatchHit()
+
+		op, ferr = self.fetch16()
+		if ferr != nil
+		{
+			self.raiseException(VecAddressError, format("{}", ferr))
+			ret ferr
+		}
+
+		self.steps += 1
+		err:error = nil
+		group = (op >> 12) & 0xF
+		match group
+		{
+			case 0x0: err = self.execGroup0(op)
+			case 0x1: err = self.execMove(op, 1)
+			case 0x2: err = self.execMove(op, 4)
+			case 0x3: err = self.execMove(op, 2)
+			case 0x4: err = self.execGroup4(op)
+			case 0x5: err = self.execGroup5(op)
+			case 0x6: err = self.execGroup6(op)
+			case 0x7: err = self.execMoveq(op)
+			case 0x8: err = self.execGroup8(op)
+			case 0x9: err = self.execGroup9D(op, false)
+			case 0xA: self.raiseException(VecLineA, format("Line-A emulator opcode ${:04x} at ${:06x}", op, instPC))
+			case 0xB: err = self.execGroupB(op)
+			case 0xC: err = self.execGroupC(op)
+			case 0xD: err = self.execGroup9D(op, true)
+			case 0xE: err = self.execGroupE(op)
+			case 0xF: self.raiseException(VecLineF, format("Line-F emulator opcode ${:04x} at ${:06x}", op, instPC))
+		}
+
+		if err != nil
+		{
+			self.haltWith(HaltReason.Fault, format("${:06x}: {}", instPC, err))
+			ret err
+		}
+
+		if !self.halted and self.pc == SentinelReturnAddr
+		{
+			self.haltWith(HaltReason.Returned, "program returned cleanly via RTS")
+			ret nil
+		}
+
+		if !self.halted and self.mem.watchHit
+		{
+			kindStr = "read"
+			if self.mem.watchHitWrite { kindStr = "write" }
+			self.haltWith(HaltReason.Watchpoint, format("watchpoint {} at ${:06x} (pc=${:06x})", kindStr, self.mem.watchHitAddr, instPC))
+		}
+
+		ret nil
+	}
+
+	fn run(maxSteps:int64) HaltReason
+	{
+		self.halted = false
+		self.haltReason = HaltReason.None
+		self.haltMessage = ""
+		executed:int64 = 0
+		for !self.halted
+		{
+			if executed > 0 and self.breakpoints.contains(self.pc)
+			{
+				self.haltWith(HaltReason.Breakpoint, format("breakpoint at ${:06x}", self.pc))
+				break
+			}
+			if maxSteps > 0 and executed >= maxSteps
+			{
+				self.haltWith(HaltReason.StepLimit, format("reached step limit ({}) at ${:06x}", maxSteps, self.pc))
+				break
+			}
+			_ = self.step()
+			executed += 1
+		}
+		ret self.haltReason
+	}
+
+	fn stepOver(maxSteps:int64) HaltReason
+	{
+		if self.halted
+		{
+			self.halted = false
+			self.haltReason = HaltReason.None
+			self.haltMessage = ""
+		}
+		op, err = self.mem.read16(self.pc)
+		if err != nil
+		{
+			_ = self.step()
+			ret self.haltReason
+		}
+		isBsr = (op & 0xFF00) == 0x6100
+		isJsr = (op & 0xFFC0) == 0x4E80
+		if !isBsr and !isJsr
+		{
+			_ = self.step()
+			ret self.haltReason
+		}
+		targetSP = self.a[7]
+		executed:int64 = 0
+		_ = self.step()
+		executed += 1
+		for !self.halted and self.a[7] < targetSP
+		{
+			if self.breakpoints.contains(self.pc)
+			{
+				self.haltWith(HaltReason.Breakpoint, format("breakpoint at ${:06x}", self.pc))
+				break
+			}
+			if maxSteps > 0 and executed >= maxSteps
+			{
+				self.haltWith(HaltReason.StepLimit, format("reached step limit ({}) at ${:06x}", maxSteps, self.pc))
+				break
+			}
+			_ = self.step()
+			executed += 1
+		}
+		ret self.haltReason
+	}
+
+	fn stepOut(maxSteps:int64) HaltReason
+	{
+		if self.halted
+		{
+			self.halted = false
+			self.haltReason = HaltReason.None
+			self.haltMessage = ""
+		}
+		startSP = self.a[7]
+		executed:int64 = 0
+		for !self.halted
+		{
+			if executed > 0 and self.a[7] > startSP
+			{
+				break
+			}
+			if executed > 0 and self.breakpoints.contains(self.pc)
+			{
+				self.haltWith(HaltReason.Breakpoint, format("breakpoint at ${:06x}", self.pc))
+				break
+			}
+			if maxSteps > 0 and executed >= maxSteps
+			{
+				self.haltWith(HaltReason.StepLimit, format("reached step limit ({}) at ${:06x}", maxSteps, self.pc))
+				break
+			}
+			_ = self.step()
+			executed += 1
+		}
+		ret self.haltReason
+	}
+}

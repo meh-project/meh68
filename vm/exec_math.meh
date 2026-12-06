@@ -1,0 +1,428 @@
+@mod vm
+
+extend class CPU
+{
+	fn bcdAdd(dst:uint32, src:uint32) uint32
+	{
+		x:uint32 = 0
+		if self.flag(SRExtend) { x = 1 }
+		lo = (dst & 0x0F) + (src & 0x0F) + x
+		hi = (dst & 0xF0) + (src & 0xF0)
+		carry = false
+		if lo > 9
+		{
+			lo += 6
+		}
+		sum = hi + lo
+		if sum > 0x9F
+		{
+			sum += 0x60
+		}
+		if sum > 0xFF
+		{
+			carry = true
+		}
+		res = sum & 0xFF
+		self.setFlag(SRCarry, carry)
+		self.setFlag(SRExtend, carry)
+		if res != 0 { self.setFlag(SRZero, false) }
+		ret res
+	}
+
+	fn bcdSub(dst:uint32, src:uint32) uint32
+	{
+		x:int64 = 0
+		if self.flag(SRExtend) { x = 1 }
+		lo = int64(dst & 0x0F) - int64(src & 0x0F) - x
+		borrow = false
+		if lo < 0
+		{
+			lo -= 6
+			borrow = true
+		}
+		hi = int64(dst & 0xF0) - int64(src & 0xF0)
+		diff = hi + lo
+		if diff < 0
+		{
+			diff -= 0x60
+			borrow = true
+		}
+		res = uint32(diff & 0xFF)
+		self.setFlag(SRCarry, borrow)
+		self.setFlag(SRExtend, borrow)
+		if res != 0 { self.setFlag(SRZero, false) }
+		ret res
+	}
+
+	fn execGroup5(op:uint16) error
+	{
+		sizeBits = int64((op >> 6) & 3)
+		mode = int64((op >> 3) & 7)
+		reg = int64(op & 7)
+
+		if sizeBits == 3
+		{
+			cc = (op >> 8) & 0xF
+			if mode == 1
+			{
+				// DBcc
+				dispPC = self.pc
+				w, err = self.fetch16()
+				if err != nil { ret err }
+				if !self.testCondition(cc)
+				{
+					cnt = uint16((self.d[reg] & 0xFFFF) - 1)
+					self.d[reg] = (self.d[reg] & 0xFFFF0000) | uint32(cnt)
+					if cnt != 0xFFFF
+					{
+						self.pc = uint32(int64(dispPC) + signExtend(uint32(w), 2)) & AddrMask
+					}
+				}
+				ret nil
+			}
+			// Scc
+			ea, eerr = self.resolveEA(mode, reg, 1)
+			if eerr != nil { ret eerr }
+			val:uint32 = 0
+			if self.testCondition(cc) { val = 0xFF }
+			ret self.writeEA(ea, 1, val)
+		}
+
+		// ADDQ / SUBQ
+		sizeBytes = decodeSizeBits(sizeBits)
+		imm = uint32((op >> 9) & 7)
+		if imm == 0 { imm = 8 }
+		isSub = (op & 0x0100) != 0
+
+		// Address register destination: always 32-bit, no flags affected.
+		if mode == 1
+		{
+			if isSub { self.a[reg] = (self.a[reg] - imm) & 0xFFFFFFFF }
+			else { self.a[reg] = (self.a[reg] + imm) & 0xFFFFFFFF }
+			ret nil
+		}
+
+		ea, eerr = self.resolveEA(mode, reg, sizeBytes)
+		if eerr != nil { ret eerr }
+		dst, rerr = self.readEA(ea, sizeBytes)
+		if rerr != nil { ret rerr }
+		res:uint32 = 0
+		if isSub { res = self.subWithFlags(dst, imm, sizeBytes, 0, true, false) }
+		else { res = self.addWithFlags(dst, imm, sizeBytes, 0, true, false) }
+		ret self.writeEA(ea, sizeBytes, res)
+	}
+
+	fn execGroup8(op:uint16) error
+	{
+		rx = int64((op >> 9) & 7)
+		opmode = int64((op >> 6) & 7)
+		mode = int64((op >> 3) & 7)
+		ry = int64(op & 7)
+
+		// SBCD: 1000 Rx 1 0000 M Ry
+		if (op & 0x01F0) == 0x0100
+		{
+			if (op & 0x0008) == 0
+			{
+				res = self.bcdSub(self.d[rx] & 0xFF, self.d[ry] & 0xFF)
+				self.d[rx] = (self.d[rx] & 0xFFFFFF00) | res
+				ret nil
+			}
+			srcEA, serr = self.resolveEA(4, ry, 1)
+			if serr != nil { ret serr }
+			src, srerr = self.readEA(srcEA, 1)
+			if srerr != nil { ret srerr }
+			dstEA, derr = self.resolveEA(4, rx, 1)
+			if derr != nil { ret derr }
+			dst, drerr = self.readEA(dstEA, 1)
+			if drerr != nil { ret drerr }
+			res = self.bcdSub(dst, src)
+			ret self.writeEA(dstEA, 1, res)
+		}
+
+		// DIVU (opmode 3) / DIVS (opmode 7)
+		if opmode == 3 or opmode == 7
+		{
+			ea, eerr = self.resolveEA(mode, ry, 2)
+			if eerr != nil { ret eerr }
+			src, rerr = self.readEA(ea, 2)
+			if rerr != nil { ret rerr }
+			if src == 0
+			{
+				self.raiseException(VecDivZero, "division by zero")
+				ret nil
+			}
+			self.setFlag(SRCarry, false)
+			if opmode == 3
+			{
+				dividend = uint64(self.d[rx])
+				divisor = uint64(src & 0xFFFF)
+				quot = dividend / divisor
+				rem = dividend % divisor
+				if quot > 0xFFFF
+				{
+					self.setFlag(SROverflow, true)
+					ret nil
+				}
+				self.d[rx] = (uint32(rem & 0xFFFF) << 16) | uint32(quot & 0xFFFF)
+				self.setLogicFlags(uint32(quot & 0xFFFF), 2)
+				ret nil
+			}
+			dividend = int64(int32(self.d[rx]))
+			divisor = signExtend(src, 2)
+			quot = dividend / divisor
+			rem = dividend % divisor
+			if quot < -32768 or quot > 32767
+			{
+				self.setFlag(SROverflow, true)
+				ret nil
+			}
+			self.d[rx] = (uint32(rem & 0xFFFF) << 16) | uint32(quot & 0xFFFF)
+			self.setLogicFlags(uint32(quot & 0xFFFF), 2)
+			ret nil
+		}
+
+		// OR
+		sizeBytes = decodeSizeBits(opmode & 3)
+		ea, eerr = self.resolveEA(mode, ry, sizeBytes)
+		if eerr != nil { ret eerr }
+		val, rerr = self.readEA(ea, sizeBytes)
+		if rerr != nil { ret rerr }
+		res = (self.d[rx] | val) & sizeMask(sizeBytes)
+		self.setLogicFlags(res, sizeBytes)
+		if opmode < 3
+		{
+			mask = sizeMask(sizeBytes)
+			self.d[rx] = (self.d[rx] & (mask ^ 0xFFFFFFFF)) | res
+			ret nil
+		}
+		ret self.writeEA(ea, sizeBytes, res)
+	}
+
+	fn execGroup9D(op:uint16, isAdd:bool) error
+	{
+		rx = int64((op >> 9) & 7)
+		opmode = int64((op >> 6) & 7)
+		mode = int64((op >> 3) & 7)
+		ry = int64(op & 7)
+
+		// ADDA / SUBA (opmode 3 = .W, 7 = .L)
+		if opmode == 3 or opmode == 7
+		{
+			sizeBytes:int64 = 2
+			if opmode == 7 { sizeBytes = 4 }
+			ea, eerr = self.resolveEA(mode, ry, sizeBytes)
+			if eerr != nil { ret eerr }
+			src, rerr = self.readEA(ea, sizeBytes)
+			if rerr != nil { ret rerr }
+			val = uint32(signExtend(src, sizeBytes))
+			if isAdd { self.a[rx] = (self.a[rx] + val) & 0xFFFFFFFF }
+			else { self.a[rx] = (self.a[rx] - val) & 0xFFFFFFFF }
+			ret nil
+		}
+
+		// ADDX / SUBX: bit 8 == 1 and mode == 0 or 1
+		if (op & 0x0130) == 0x0100
+		{
+			sizeBytes = decodeSizeBits(opmode & 3)
+			carryIn:uint32 = 0
+			if self.flag(SRExtend) { carryIn = 1 }
+			if (op & 0x0008) == 0
+			{
+				mask = sizeMask(sizeBytes)
+				res:uint32 = 0
+				if isAdd { res = self.addWithFlags(self.d[rx], self.d[ry], sizeBytes, carryIn, true, true) }
+				else { res = self.subWithFlags(self.d[rx], self.d[ry], sizeBytes, carryIn, true, true) }
+				self.d[rx] = (self.d[rx] & (mask ^ 0xFFFFFFFF)) | res
+				ret nil
+			}
+			srcEA, serr = self.resolveEA(4, ry, sizeBytes)
+			if serr != nil { ret serr }
+			src, srerr = self.readEA(srcEA, sizeBytes)
+			if srerr != nil { ret srerr }
+			dstEA, derr = self.resolveEA(4, rx, sizeBytes)
+			if derr != nil { ret derr }
+			dst, drerr = self.readEA(dstEA, sizeBytes)
+			if drerr != nil { ret drerr }
+			res:uint32 = 0
+			if isAdd { res = self.addWithFlags(dst, src, sizeBytes, carryIn, true, true) }
+			else { res = self.subWithFlags(dst, src, sizeBytes, carryIn, true, true) }
+			ret self.writeEA(dstEA, sizeBytes, res)
+		}
+
+		// ADD / SUB
+		sizeBytes = decodeSizeBits(opmode & 3)
+		ea, eerr = self.resolveEA(mode, ry, sizeBytes)
+		if eerr != nil { ret eerr }
+		val, rerr = self.readEA(ea, sizeBytes)
+		if rerr != nil { ret rerr }
+		if opmode < 3
+		{
+			mask = sizeMask(sizeBytes)
+			res:uint32 = 0
+			if isAdd { res = self.addWithFlags(self.d[rx], val, sizeBytes, 0, true, false) }
+			else { res = self.subWithFlags(self.d[rx], val, sizeBytes, 0, true, false) }
+			self.d[rx] = (self.d[rx] & (mask ^ 0xFFFFFFFF)) | res
+			ret nil
+		}
+		res:uint32 = 0
+		if isAdd { res = self.addWithFlags(val, self.d[rx], sizeBytes, 0, true, false) }
+		else { res = self.subWithFlags(val, self.d[rx], sizeBytes, 0, true, false) }
+		ret self.writeEA(ea, sizeBytes, res)
+	}
+
+	fn execGroupB(op:uint16) error
+	{
+		rx = int64((op >> 9) & 7)
+		opmode = int64((op >> 6) & 7)
+		mode = int64((op >> 3) & 7)
+		ry = int64(op & 7)
+
+		// CMPA (opmode 3 = .W, 7 = .L)
+		if opmode == 3 or opmode == 7
+		{
+			sizeBytes:int64 = 2
+			if opmode == 7 { sizeBytes = 4 }
+			ea, eerr = self.resolveEA(mode, ry, sizeBytes)
+			if eerr != nil { ret eerr }
+			src, rerr = self.readEA(ea, sizeBytes)
+			if rerr != nil { ret rerr }
+			val = uint32(signExtend(src, sizeBytes))
+			_ = self.subWithFlags(self.a[rx], val, 4, 0, false, false)
+			ret nil
+		}
+
+		// CMP (opmode 0, 1, 2)
+		if opmode < 3
+		{
+			sizeBytes = decodeSizeBits(opmode)
+			ea, eerr = self.resolveEA(mode, ry, sizeBytes)
+			if eerr != nil { ret eerr }
+			src, rerr = self.readEA(ea, sizeBytes)
+			if rerr != nil { ret rerr }
+			_ = self.subWithFlags(self.d[rx], src, sizeBytes, 0, false, false)
+			ret nil
+		}
+
+		// CMPM (opmode 4, 5, 6 and mode == 1)
+		if mode == 1
+		{
+			sizeBytes = decodeSizeBits(opmode & 3)
+			srcEA, serr = self.resolveEA(3, ry, sizeBytes)
+			if serr != nil { ret serr }
+			src, srerr = self.readEA(srcEA, sizeBytes)
+			if srerr != nil { ret srerr }
+			dstEA, derr = self.resolveEA(3, rx, sizeBytes)
+			if derr != nil { ret derr }
+			dst, drerr = self.readEA(dstEA, sizeBytes)
+			if drerr != nil { ret drerr }
+			_ = self.subWithFlags(dst, src, sizeBytes, 0, false, false)
+			ret nil
+		}
+
+		// EOR (opmode 4, 5, 6)
+		sizeBytes = decodeSizeBits(opmode & 3)
+		ea, eerr = self.resolveEA(mode, ry, sizeBytes)
+		if eerr != nil { ret eerr }
+		dst, rerr = self.readEA(ea, sizeBytes)
+		if rerr != nil { ret rerr }
+		res = (dst ^ self.d[rx]) & sizeMask(sizeBytes)
+		self.setLogicFlags(res, sizeBytes)
+		ret self.writeEA(ea, sizeBytes, res)
+	}
+
+	fn execGroupC(op:uint16) error
+	{
+		rx = int64((op >> 9) & 7)
+		opmode = int64((op >> 6) & 7)
+		mode = int64((op >> 3) & 7)
+		ry = int64(op & 7)
+
+		// ABCD: 1100 Rx 1 0000 M Ry
+		if (op & 0x01F0) == 0x0100
+		{
+			if (op & 0x0008) == 0
+			{
+				res = self.bcdAdd(self.d[rx] & 0xFF, self.d[ry] & 0xFF)
+				self.d[rx] = (self.d[rx] & 0xFFFFFF00) | res
+				ret nil
+			}
+			srcEA, serr = self.resolveEA(4, ry, 1)
+			if serr != nil { ret serr }
+			src, srerr = self.readEA(srcEA, 1)
+			if srerr != nil { ret srerr }
+			dstEA, derr = self.resolveEA(4, rx, 1)
+			if derr != nil { ret derr }
+			dst, drerr = self.readEA(dstEA, 1)
+			if drerr != nil { ret drerr }
+			res = self.bcdAdd(dst, src)
+			ret self.writeEA(dstEA, 1, res)
+		}
+
+		// EXG
+		exgMode = op & 0x01F8
+		if exgMode == 0x0140
+		{
+			// Dx, Dy
+			t = self.d[rx]
+			self.d[rx] = self.d[ry]
+			self.d[ry] = t
+			ret nil
+		}
+		if exgMode == 0x0148
+		{
+			// Ax, Ay
+			t = self.a[rx]
+			self.a[rx] = self.a[ry]
+			self.a[ry] = t
+			ret nil
+		}
+		if exgMode == 0x0188
+		{
+			// Dx, Ay
+			t = self.d[rx]
+			self.d[rx] = self.a[ry]
+			self.a[ry] = t
+			ret nil
+		}
+
+		// MULU (opmode 3) / MULS (opmode 7)
+		if opmode == 3 or opmode == 7
+		{
+			ea, eerr = self.resolveEA(mode, ry, 2)
+			if eerr != nil { ret eerr }
+			src, rerr = self.readEA(ea, 2)
+			if rerr != nil { ret rerr }
+			res:uint32 = 0
+			if opmode == 3
+			{
+				res = (self.d[rx] & 0xFFFF) * (src & 0xFFFF)
+			}
+			else
+			{
+				a = signExtend(self.d[rx], 2)
+				b = signExtend(src, 2)
+				res = uint32(a * b)
+			}
+			self.d[rx] = res
+			self.setLogicFlags(res, 4)
+			ret nil
+		}
+
+		// AND
+		sizeBytes = decodeSizeBits(opmode & 3)
+		ea, eerr = self.resolveEA(mode, ry, sizeBytes)
+		if eerr != nil { ret eerr }
+		val, rerr = self.readEA(ea, sizeBytes)
+		if rerr != nil { ret rerr }
+		res = (self.d[rx] & val) & sizeMask(sizeBytes)
+		self.setLogicFlags(res, sizeBytes)
+		if opmode < 3
+		{
+			mask = sizeMask(sizeBytes)
+			self.d[rx] = (self.d[rx] & (mask ^ 0xFFFFFFFF)) | res
+			ret nil
+		}
+		ret self.writeEA(ea, sizeBytes, res)
+	}
+}

@@ -1,0 +1,249 @@
+@mod vm
+
+extend class CPU
+{
+	fn execMove(op:uint16, sizeBytes:int64) error
+	{
+		srcMode = int64((op >> 3) & 7)
+		srcReg = int64(op & 7)
+		dstMode = int64((op >> 6) & 7)
+		dstReg = int64((op >> 9) & 7)
+
+		srcEA, serr = self.resolveEA(srcMode, srcReg, sizeBytes)
+		if serr != nil { ret serr }
+		val, rerr = self.readEA(srcEA, sizeBytes)
+		if rerr != nil { ret rerr }
+
+		// MOVEA (dstMode == 1): sign-extends word to 32-bit, does not affect flags.
+		if dstMode == 1
+		{
+			if sizeBytes == 2 { self.a[dstReg] = uint32(signExtend(val, 2)) }
+			else { self.a[dstReg] = val }
+			ret nil
+		}
+
+		dstEA, derr = self.resolveEA(dstMode, dstReg, sizeBytes)
+		if derr != nil { ret derr }
+		werr = self.writeEA(dstEA, sizeBytes, val)
+		if werr != nil { ret werr }
+		self.setLogicFlags(val, sizeBytes)
+		ret nil
+	}
+
+	fn execMoveq(op:uint16) error
+	{
+		reg = int64((op >> 9) & 7)
+		val = uint32(signExtend(uint32(op & 0xFF), 1))
+		self.d[reg] = val
+		self.setLogicFlags(val, 4)
+		ret nil
+	}
+
+	fn execGroup0(op:uint16) error
+	{
+		// MOVEP: bits 8=1, mode=1 (001)
+		if (op & 0x0138) == 0x0108
+		{
+			ret self.execMovep(op)
+		}
+
+		// Dynamic bit ops: bits 8=1 (Dn, <ea>)
+		if (op & 0x0100) != 0
+		{
+			bitReg = int64((op >> 9) & 7)
+			bitOp = int64((op >> 6) & 3)
+			ret self.execBitOp(op, self.d[bitReg], bitOp)
+		}
+
+		// Static bit ops: bits 11..8 == 1000 (#imm, <ea>)
+		if (op & 0x0F00) == 0x0800
+		{
+			w, err = self.fetch16()
+			if err != nil { ret err }
+			bitOp = int64((op >> 6) & 3)
+			ret self.execBitOp(op, uint32(w & 0xFF), bitOp)
+		}
+
+		// Immediate ALU: ORI(0), ANDI(2), SUBI(4), ADDI(6), EORI(A), CMPI(C)
+		kind = int64((op >> 9) & 7)
+		sizeBytes = decodeSizeBits(int64((op >> 6) & 3))
+		if sizeBytes == 0 { ret error(format("illegal group 0 opcode ${:04x}", op)) }
+
+		// ORI/ANDI/EORI to CCR or SR (EA == 0x3C)
+		if (op & 0x3F) == 0x3C and (kind == 0 or kind == 1 or kind == 5)
+		{
+			w, err = self.fetch16()
+			if err != nil { ret err }
+			if sizeBytes == 2
+			{
+				if !self.isSupervisor()
+				{
+					self.raiseException(VecPrivilege, "privilege violation on SR immediate op")
+					ret nil
+				}
+				if kind == 0 { self.setSR(self.sr | w) }
+				else if kind == 1 { self.setSR(self.sr & w) }
+				else { self.setSR(self.sr ^ w) }
+				ret nil
+			}
+			ccr = self.sr & SRCCRMask
+			if kind == 0 { self.setCCR(ccr | (w & SRCCRMask)) }
+			else if kind == 1 { self.setCCR(ccr & (w & SRCCRMask)) }
+			else { self.setCCR(ccr ^ (w & SRCCRMask)) }
+			ret nil
+		}
+
+		imm:uint32 = 0
+		if sizeBytes == 4
+		{
+			l, err = self.fetch32()
+			if err != nil { ret err }
+			imm = l
+		}
+		else
+		{
+			w, err = self.fetch16()
+			if err != nil { ret err }
+			if sizeBytes == 1 { imm = uint32(w & 0xFF) }
+			else { imm = uint32(w) }
+		}
+
+		mode = int64((op >> 3) & 7)
+		reg = int64(op & 7)
+		ea, eerr = self.resolveEA(mode, reg, sizeBytes)
+		if eerr != nil { ret eerr }
+		dst, rerr = self.readEA(ea, sizeBytes)
+		if rerr != nil { ret rerr }
+
+		match kind
+		{
+			case 0:
+			{
+				// ORI
+				res = (dst | imm) & sizeMask(sizeBytes)
+				werr = self.writeEA(ea, sizeBytes, res)
+				if werr != nil { ret werr }
+				self.setLogicFlags(res, sizeBytes)
+			}
+			case 1:
+			{
+				// ANDI
+				res = (dst & imm) & sizeMask(sizeBytes)
+				werr = self.writeEA(ea, sizeBytes, res)
+				if werr != nil { ret werr }
+				self.setLogicFlags(res, sizeBytes)
+			}
+			case 2:
+			{
+				// SUBI
+				res = self.subWithFlags(dst, imm, sizeBytes, 0, true, false)
+				werr = self.writeEA(ea, sizeBytes, res)
+				if werr != nil { ret werr }
+			}
+			case 3:
+			{
+				// ADDI
+				res = self.addWithFlags(dst, imm, sizeBytes, 0, true, false)
+				werr = self.writeEA(ea, sizeBytes, res)
+				if werr != nil { ret werr }
+			}
+			case 5:
+			{
+				// EORI
+				res = (dst ^ imm) & sizeMask(sizeBytes)
+				werr = self.writeEA(ea, sizeBytes, res)
+				if werr != nil { ret werr }
+				self.setLogicFlags(res, sizeBytes)
+			}
+			case 6:
+				_ = self.subWithFlags(dst, imm, sizeBytes, 0, false, false)
+			default:
+				ret error(format("illegal immediate opcode ${:04x}", op))
+		}
+		ret nil
+	}
+
+	fn execBitOp(op:uint16, bitNum:uint32, bitOp:int64) error
+	{
+		mode = int64((op >> 3) & 7)
+		reg = int64(op & 7)
+		sizeBytes:int64 = 1
+		bitMod:uint32 = 8
+		if mode == 0
+		{
+			sizeBytes = 4
+			bitMod = 32
+		}
+		bit = bitNum % bitMod
+		mask = uint32(1) << bit
+
+		ea, eerr = self.resolveEA(mode, reg, sizeBytes)
+		if eerr != nil { ret eerr }
+		val, rerr = self.readEA(ea, sizeBytes)
+		if rerr != nil { ret rerr }
+
+		self.setFlag(SRZero, (val & mask) == 0)
+		if bitOp == 0 { ret nil } // BTST
+		if bitOp == 1 { val ^= mask } // BCHG
+		else if bitOp == 2 { val &= (mask ^ 0xFFFFFFFF) } // BCLR
+		else { val |= mask } // BSET
+		ret self.writeEA(ea, sizeBytes, val)
+	}
+
+	fn execMovep(op:uint16) error
+	{
+		dn = int64((op >> 9) & 7)
+		an = int64(op & 7)
+		opmode = int64((op >> 6) & 7)
+		w, err = self.fetch16()
+		if err != nil { ret err }
+		addr = uint32(int64(self.a[an]) + signExtend(uint32(w), 2)) & AddrMask
+
+		if opmode == 4
+		{
+			// mem -> reg word
+			b0, e0 = self.mem.read8(addr)
+			if e0 != nil { ret e0 }
+			b1, e1 = self.mem.read8(addr + 2)
+			if e1 != nil { ret e1 }
+			v = (uint32(b0) << 8) | uint32(b1)
+			self.d[dn] = (self.d[dn] & 0xFFFF0000) | v
+			ret nil
+		}
+		if opmode == 5
+		{
+			// mem -> reg long
+			b0, e0 = self.mem.read8(addr)
+			if e0 != nil { ret e0 }
+			b1, e1 = self.mem.read8(addr + 2)
+			if e1 != nil { ret e1 }
+			b2, e2 = self.mem.read8(addr + 4)
+			if e2 != nil { ret e2 }
+			b3, e3 = self.mem.read8(addr + 6)
+			if e3 != nil { ret e3 }
+			self.d[dn] = (uint32(b0) << 24) | (uint32(b1) << 16) | (uint32(b2) << 8) | uint32(b3)
+			ret nil
+		}
+		if opmode == 6
+		{
+			// reg -> mem word
+			v = self.d[dn]
+			e0 = self.mem.write8(addr, uint8((v >> 8) & 0xFF))
+			if e0 != nil { ret e0 }
+			ret self.mem.write8(addr + 2, uint8(v & 0xFF))
+		}
+		if opmode == 7
+		{
+			// reg -> mem long
+			v = self.d[dn]
+			e0 = self.mem.write8(addr, uint8((v >> 24) & 0xFF))
+			if e0 != nil { ret e0 }
+			e1 = self.mem.write8(addr + 2, uint8((v >> 16) & 0xFF))
+			if e1 != nil { ret e1 }
+			e2 = self.mem.write8(addr + 4, uint8((v >> 8) & 0xFF))
+			if e2 != nil { ret e2 }
+			ret self.mem.write8(addr + 6, uint8(v & 0xFF))
+		}
+		ret error(format("invalid MOVEP opmode {}", opmode))
+	}
+}
