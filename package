@@ -88,6 +88,7 @@ build_binaries()
 	mkdir -p "$out_dir"
 	"$mehc" build "$root/cmd/asm68" --static-runtime --static-stdlib --force -T "$target" "$@" -o "$out_dir/asm68$exe"
 	"$mehc" build "$root/cmd/dis68" --static-runtime --static-stdlib --force -T "$target" "$@" -o "$out_dir/dis68$exe"
+	"$mehc" build "$root/cmd/run68" --static-runtime --static-stdlib --force -T "$target" "$@" -o "$out_dir/run68$exe"
 }
 
 package_tarball()
@@ -125,11 +126,12 @@ package_macos_pkg()
 	mkdir -p "$pkg_root"
 	install -m 755 "$src_dir/asm68" "$pkg_root/asm68"
 	install -m 755 "$src_dir/dis68" "$pkg_root/dis68"
+	install -m 755 "$src_dir/run68" "$pkg_root/run68"
 
 	signed=no
 	if [ -n "${MEH_SIGNING_IDENTITY:-}" ] && [ -n "${MEH_INSTALLER_IDENTITY:-}" ]; then
 		signed=yes
-		codesign --force --options runtime --timestamp --sign "$MEH_SIGNING_IDENTITY" "$pkg_root/asm68" "$pkg_root/dis68"
+		codesign --force --options runtime --timestamp --sign "$MEH_SIGNING_IDENTITY" "$pkg_root/asm68" "$pkg_root/dis68" "$pkg_root/run68"
 	elif [ -n "${MEH_SIGNING_IDENTITY:-}" ] || [ -n "${MEH_INSTALLER_IDENTITY:-}" ]; then
 		echo "error: set both MEH_SIGNING_IDENTITY and MEH_INSTALLER_IDENTITY to sign macOS installers" >&2
 		exit 1

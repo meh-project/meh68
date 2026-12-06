@@ -18,14 +18,15 @@
 		}
 		var hasAsm = system.files.fileExistsAtPath('/usr/local/bin/asm68');
 		var hasDis = system.files.fileExistsAtPath('/usr/local/bin/dis68');
-		if (!hasAsm && !hasDis) return true;
+		var hasRun = system.files.fileExistsAtPath('/usr/local/bin/run68');
+		if (!hasAsm && !hasDis && !hasRun) return true;
 
 		var receipt = system.files.plistAtPath('/var/db/receipts/se.meh.meh68.plist');
 		my.result.type = 'Warning';
 		if (receipt && receipt.PackageVersion) {
 			my.result.message = 'Installing meh68 @VERSION@ will overwrite the existing meh68 (' + receipt.PackageVersion + ') in /usr/local/bin. Quit the installer to keep the current version.';
 		} else {
-			my.result.message = 'Installing meh68 @VERSION@ will overwrite existing asm68/dis68 binaries in /usr/local/bin. Quit the installer to keep them.';
+			my.result.message = 'Installing meh68 @VERSION@ will overwrite existing asm68/dis68/run68 binaries in /usr/local/bin. Quit the installer to keep them.';
 		}
 		return false;
 	}

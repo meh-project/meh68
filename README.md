@@ -1,10 +1,12 @@
 # meh68
 
-An original Motorola MC68000 assembler and disassembler written in
+An original Motorola MC68000 assembler, disassembler, and VM/debugger written in
 [Meh](https://github.com/Urethramancer/meh), ported from
 [Urethramancer/m68k](https://github.com/Urethramancer/m68k).
-`asm68` produces flat, big-endian binaries; `dis68` produces assembly text.
-Both tools share the `m68k` opcode, addressing-mode and byte helpers.
+`asm68` produces flat, big-endian binaries; `dis68` produces assembly text;
+`run68` executes binaries or assembly source directly or in an interactive
+Action Replay-style monitor. All three tools share the `m68k` opcode,
+addressing-mode and byte helpers.
 
 ## Build
 
@@ -15,7 +17,7 @@ mehc --version
 mehc build -F
 ```
 
-The root `mehkfile` builds fresh `asm68` and `dis68` executables in the project
+The root `mehkfile` builds fresh `asm68`, `dis68`, and `run68` executables in the project
 directory. On Darwin/arm64 the default backend emits ARM64 directly; set
 `MEH_BACKEND=llvm` to select LLVM explicitly. No compiler changes are required.
 
@@ -28,6 +30,11 @@ directory. On Darwin/arm64 the default backend emits ARM64 directly; set
 
 ./dis68 input.bin                         # assembly to stdout
 ./dis68 -o output.asm input.bin
+
+./run68 input.asm                         # assemble, run, and show register table
+./run68 -r d0=10,d1=4 -d -b input.bin     # pre-set registers, show decimal & binary
+./run68 -i input.asm                      # interactive Action Replay-style monitor
+./run68                                   # start monitor directly
 ```
 
 Multiple assembly inputs are concatenated in order and share one symbol table.

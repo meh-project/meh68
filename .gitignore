@@ -1,5 +1,6 @@
 /asm68
 /dis68
+/run68
 /dist/
 /main
 /*.tar.gz

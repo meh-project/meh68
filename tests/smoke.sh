@@ -18,6 +18,7 @@ expect_failure() {
 
 ./asm68 --help >"$smoke_dir/asm-help"
 ./dis68 --help >"$smoke_dir/dis-help"
+./run68 --help >"$smoke_dir/run-help"
 for source in examples/*.asm; do
 	./asm68 -o "$smoke_dir/example.bin" "$source"
 	./dis68 -o "$smoke_dir/example.asm" "$smoke_dir/example.bin"
@@ -51,4 +52,10 @@ expect_failure ./asm68 "$smoke_dir/missing.asm"
 expect_failure ./dis68 "$smoke_dir/missing.bin"
 expect_failure ./asm68 -o "$smoke_dir/missing/output.bin" "$smoke_dir/one.asm"
 expect_failure ./dis68 -o "$smoke_dir/missing/output.asm" "$smoke_dir/actual.bin"
+
+printf 'add.l d1,d0\nrts\n' >"$smoke_dir/add.asm"
+./run68 -r d0=20,d1=22 "$smoke_dir/add.asm" >"$smoke_dir/run-out"
+grep -q 'D0: 0000002A' "$smoke_dir/run-out"
+printf 'a $1000 moveq #7,d0\na $1002 rts\ng\nd0\nq\n' | ./run68 -i >"$smoke_dir/repl-out"
+grep -q 'dec=7' "$smoke_dir/repl-out"
 printf 'CLI smoke tests passed.\n'
